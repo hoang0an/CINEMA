@@ -8,6 +8,7 @@
 #include "../models/NguoiDung.h"
 #include "../tienich/TienIchNgay.h"
 #include "HoTroNhapLieuUI.h"
+#include "GiaoDienChamCong.h"
 #include "TienIchConsole.h"
 #include <cstdio>
 #include <iostream>
@@ -63,14 +64,19 @@ public:
 
           if (ca.coLamThay()) {
             std::vector<TienIchConsole::DoanMau> dm;
-            dm.push_back(TienIchConsole::DoanMau("      Thực tế đứng quầy : ", TienIchConsole::MAU_MAC_DINH));
+            dm.push_back(TienIchConsole::DoanMau("      Người được nhận ca: ", TienIchConsole::MAU_MAC_DINH));
             dm.push_back(TienIchConsole::DoanMau(ca.layMaNVThucTe() + " - Làm thế ca", TienIchConsole::MAU_SAP_CHIEU));
             TienIchConsole::veDongNhieuMau(dm);
           } else {
-            std::string nvTT = "      Thực tế đứng quầy : " + ca.layMaNVThucTe();
+            std::string nvTT = "      Người được nhận ca: " + ca.layMaNVThucTe();
             TienIchConsole::veDong(nvTT);
           }
 
+          TienIchConsole::veDong("      Chấm công: " + GiaoDienChamCong::trangThai(ca));
+          if (!ca.layNguoiDuyet().empty()) {
+            TienIchConsole::veDong("      Người duyệt: " + ca.layNguoiDuyet());
+            TienIchConsole::veDong("      Lý do: " + ca.layLyDoDuyet());
+          }
           if (i + 1 < dsCa.size()) {
             TienIchConsole::veDuongKe();
           }
@@ -175,11 +181,18 @@ public:
         }
         int idxNV = -1;
         if (HoTroNhapLieuUI::phanTichChiSoChon(sNV, dsNV.size(), idxNV)) {
+          if (dsCa[idx].layMaNVThucTe() != dsNV[idxNV]->layMa() && dvDatVe.coHoaDonCa(dsCa[idx].layMaCa())) {
+            TienIchConsole::hienThiLoi("Chưa thể đổi người khi có hóa đơn liên quan hoặc chưa đọc được hóa đơn.");
+            TienIchConsole::choPhimBatKy();
+            continue;
+          }
           int kq = dvCaTruc.doiNguoiLamThayChiTiet(dsCa[idx].layMaCa(), dsNV[idxNV]->layMa());
           if (kq == 0) {
-            TienIchConsole::hienThiThanhCong("Đổi người làm thế ca thành công! Tiền công sẽ được tính cho nhân viên mới.");
+            TienIchConsole::hienThiThanhCong("Đã đổi người được nhận ca. Nhân viên mới cần chấm công.");
           } else if (kq == 2) {
             TienIchConsole::hienThiLoi("Ca trực này đã chốt thanh toán lương! Không thể đổi người.");
+          } else if (kq == 5) {
+            TienIchConsole::hienThiLoi("Ca đã có chấm công hoặc đã xác nhận nghỉ.");
           } else if (kq == 3) {
             TienIchConsole::hienThiLoi("Nhân viên này đã có ca trực trùng giờ trong ngày! Không thể đổi.");
           } else if (kq == 4) {

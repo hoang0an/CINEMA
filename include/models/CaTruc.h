@@ -3,6 +3,7 @@
 
 #include <string>
 #include <optional>
+#include "../tienich/TienIchNgay.h"
 
 class CaTruc {
 private:
@@ -16,8 +17,28 @@ private:
   double doanhThu;
   std::optional<double> doanhThuCu;
   int trangThaiLuong; // 0: Chưa thanh toán, 1: Đã thanh toán
+  bool nghi = false;
+  std::string gioVao, gioRa, nguoiDuyet, lyDoDuyet;
+  friend class DichVuCaTruc;
 
 public:
+  static constexpr double DON_GIA = 200000.0;
+  const std::string &layGioVao() const { return gioVao; }
+  const std::string &layGioRa() const { return gioRa; }
+  const std::string &layNguoiDuyet() const { return nguoiDuyet; }
+  const std::string &layLyDoDuyet() const { return lyDoDuyet; }
+  bool daNghi() const { return nghi; }
+  bool dangMoChamCong() const { return !gioVao.empty() && gioRa.empty(); }
+  bool daGhiNhanCong() const { return daThanhToan() || !gioRa.empty(); }
+  bool giamNuaLuong() const {
+    if (gioRa.empty()) return false;
+    return TienIchNgay::chuyenGioThanhPhut(gioVao) - TienIchNgay::chuyenGioThanhPhut(gioBatDau) > 10 ||
+           TienIchNgay::chuyenGioThanhPhut(gioKetThuc) - TienIchNgay::chuyenGioThanhPhut(gioRa) > 10;
+  }
+  double tienCong() const {
+    if (!daGhiNhanCong()) return 0;
+    return giamNuaLuong() ? DON_GIA / 2 : DON_GIA;
+  }
   CaTruc()
       : maCa(""), ngay(""), tenCa(""), gioBatDau(""), gioKetThuc(""),
         maNVPhanCong(""), maNVThucTe(""), doanhThu(0.0), trangThaiLuong(0) {}

@@ -83,6 +83,16 @@ public:
                    ca.layGioBatDau().c_str(),
                    ca.layGioKetThuc().c_str());
           TienIchConsole::veDong(bGio);
+          TienIchConsole::veDong("     Chấm công: " + GiaoDienChamCong::trangThai(ca));
+          TienIchConsole::veDong("     Tiền công: " + TienIchConsole::dinhDangTien(ca.tienCong()) + " VNĐ");
+          if (ca.giamNuaLuong()) {
+            const int vao = TienIchNgay::chuyenGioThanhPhut(ca.layGioVao());
+            const int ra = TienIchNgay::chuyenGioThanhPhut(ca.layGioRa());
+            if (vao - TienIchNgay::chuyenGioThanhPhut(ca.layGioBatDau()) > 10)
+              TienIchConsole::veDong("     Vào trễ quá 10 phút");
+            if (TienIchNgay::chuyenGioThanhPhut(ca.layGioKetThuc()) - ra > 10)
+              TienIchConsole::veDong("     Về sớm quá 10 phút");
+          }
 
           snprintf(bThu, sizeof(bThu), "     Doanh thu ca   : %s VNĐ",
                    TienIchConsole::dinhDangTien(ca.layDoanhThu()).c_str());
@@ -133,10 +143,10 @@ public:
       if (soCaChuaTra > 0) {
         doanTT.push_back(TienIchConsole::DoanMau("Chưa thanh toán", TienIchConsole::MAU_DO));
       } else {
-        doanTT.push_back(TienIchConsole::DoanMau("Đã thanh toán", TienIchConsole::MAU_DANG_CHIEU));
+        doanTT.push_back(TienIchConsole::DoanMau("Không có khoản chờ trả", TienIchConsole::MAU_DANG_CHIEU));
       }
       TienIchConsole::veDongNhieuMau(doanTT);
-      TienIchConsole::veDong("  * Chỉ tính và quyết toán các ca đã kết thúc.");
+      TienIchConsole::veDong("  Chỉ quyết toán ca đã đủ căn cứ tính công.");
 
       TienIchConsole::veDongTrong();
       TienIchConsole::veKhungGiua();
@@ -540,6 +550,7 @@ public:
     snprintf(bGia, sizeof(bGia), "Đơn giá: %s VNĐ một ca trực",
              TienIchConsole::dinhDangTien(dvCaTruc.layDonGiaCa()).c_str());
     TienIchConsole::veDong(bGia);
+    TienIchConsole::veDong("Trễ hoặc về sớm quá 10 phút: hưởng 50% một lần.");
     TienIchConsole::veKhungGiua();
     TienIchConsole::veDongTrong();
 
@@ -572,7 +583,7 @@ public:
         if (caChuaTra > 0) {
           dm.push_back(TienIchConsole::DoanMau("Chưa thanh toán", TienIchConsole::MAU_DO));
         } else {
-          dm.push_back(TienIchConsole::DoanMau("Đã thanh toán", TienIchConsole::MAU_DANG_CHIEU));
+          dm.push_back(TienIchConsole::DoanMau("Không có khoản chờ trả", TienIchConsole::MAU_DANG_CHIEU));
         }
         TienIchConsole::veDongNhieuMau(dm);
 

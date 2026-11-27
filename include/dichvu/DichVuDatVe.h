@@ -888,18 +888,18 @@ public:
 
     // 2. Quét ca trực và tính chi phí nhân sự trong kỳ
     // Chỉ tính các ca trong kỳ đã kết thúc đến ngày/giờ mốc
-    double donGiaCa = dvCaTruc.layDonGiaCa();
     for (const auto &ca : dvCaTruc.layDanhSachCa()) {
       std::string ngayCa = ca.layNgay();
-      if (ngayCa >= tuNgayISO && ngayCa <= denNgayISO &&
-          DichVuCaTruc::caDaKetThucDenMoc(ca, mocNgay, mocGio)) {
+      if (ngayCa < tuNgayISO || ngayCa > denNgayISO) continue;
+      if (DichVuCaTruc::canXacMinh(ca, mocNgay, mocGio)) ++kq.soCaChoXacMinh;
+      if (DichVuCaTruc::coCongDenMoc(ca, mocNgay, mocGio)) {
         kq.tongSoCaTrongKy++;
         if (ca.layTrangThaiLuong() == 1) {
           kq.soCaDaTra++;
-          kq.tienLuongDaTra += donGiaCa;
+          kq.tienLuongDaTra += ca.tienCong();
         } else {
           kq.soCaChuaTra++;
-          kq.tienLuongChuaTra += donGiaCa;
+          kq.tienLuongChuaTra += ca.tienCong();
         }
       }
     }

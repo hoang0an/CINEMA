@@ -27,6 +27,7 @@ struct ThongKeKyVM {
 
   // 2. Chi phí nhân sự & ca trực trong kỳ
   int tongSoCaTrongKy;
+  int soCaChoXacMinh = 0;
   int soCaDaTra;
   double tienLuongDaTra;
   int soCaChuaTra;

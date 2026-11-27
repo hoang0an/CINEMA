@@ -18,7 +18,7 @@ Chương trình tự bổ sung lịch trong 7 ngày tính từ hôm nay, giữ c
 
 ### Suất chiếu, ghế và hóa đơn
 
-![Sơ đồ sáu lớp bán vé. Suất chiếu giữ mã phim và sở hữu sơ đồ phòng. Phòng chứa ma trận ghế. Hóa đơn chứa danh sách vé, mỗi vé lưu mã suất và mã ghế.](so-do-ban-ve.svg)
+![Suất chiếu sở hữu phòng và ma trận ghế. Hóa đơn chứa danh sách vé và có thể liên kết với ca đã nhận qua mã ca.](so-do-ban-ve.svg)
 
 Hình thoi đặc nằm ở phía lớp sở hữu. Các mũi tên mang nhãn `maPhim` và `maSuatChieu` biểu diễn liên kết qua mã. Trong các sơ đồ, `+` là thành viên công khai, `-` là riêng tư và `#` là thành viên mà lớp dẫn xuất có thể truy cập.
 
@@ -75,13 +75,17 @@ classDiagram
     class DichVuCaTruc {
         -vector~CaTruc~ dsCaTruc
         +doiSoatDoanhThu(string maCa, double tongTien) bool
+        +ketCa() bool
     }
     class CaTruc {
         -string maCa
         -string ngay
         -string maNVPhanCong
         -string maNVThucTe
+        -string gioVao
+        -string gioRa
         -double doanhThu
+        +tienCong() double
         +coLamThay() bool
         +danhDauDaThanhToan() void
     }
@@ -95,7 +99,11 @@ classDiagram
     HoaDon --> "0..1" CaTruc : tra theo maCa
 ```
 
-Lịch mẫu trả lời “ai thường trực ca chiều thứ Hai?”. Ca thực tế ghi **ngày làm, người được phân công và người thực sự làm**, nên vẫn theo dõi được trường hợp làm thay. Khi bán vé, chương trình tìm ca theo mã người thực sự làm, ngày và giờ lập hóa đơn. Nếu tìm thấy ca, hóa đơn lưu `maCa` để đối soát doanh thu. Nếu bán ngoài ca, trường này để trống và hóa đơn vẫn được tính vào doanh số ngày. [Tìm ca đang làm](include/dichvu/DichVuCaTruc.h) · [Gắn mã ca khi bán vé](include/giaodien/GiaoDienDatVe.h)
+Lịch mẫu cho biết ai thường trực từng buổi. Quản trị viên xếp ca theo ngày và có thể phân công một nhân viên làm thay cả ca. Đăng nhập trong ca ghi giờ vào cho người thực nhận. Nhân viên đã đăng nhập trước giờ có thể chọn **Nhận ca**. Hóa đơn bán trong ca đã nhận có mã ca để đối soát doanh thu. Hóa đơn ngoài ca vẫn được tính vào doanh số ngày. [Tìm ca đang làm](include/dichvu/DichVuCaTruc.h) · [Gắn mã ca khi bán vé](include/giaodien/GiaoDienDatVe.h)
+
+**Tiền công thuộc người thực nhận ca.** Đơn giá là 200.000 đồng. Nếu trễ hoặc về sớm quá 10 phút, người làm hưởng 100.000 đồng, kể cả khi vi phạm ở cả hai đầu ca. Với ca 13:30–18:30, nhận lúc 13:40 và kết lúc 18:20 vẫn đủ công. [Cách tính tiền công](include/models/CaTruc.h)
+
+**Kết ca và đăng xuất** lưu giờ ra. **Tạm đăng xuất** giữ ca mở. Sau khi mất điện, đăng nhập lại trong ca dùng giờ vào đầu tiên đã lưu. Khi ca đã qua mà thiếu giờ, mục **Xác minh chấm công** cho phép quản trị viên ghi giờ thực tế kèm lý do hoặc xác nhận ngày rạp nghỉ. [Màn hình chấm công](include/giaodien/GiaoDienChamCong.h)
 
 ### Bốn tính chất OOP thể hiện ở đâu?
 
@@ -136,7 +144,7 @@ CINEMA/
 │   │   ├── NguoiDung.h               Định nghĩa lớp tài khoản chung và phương thức xác định vai trò.
 │   │   ├── QuanTriVien.h             Kế thừa NguoiDung và xác định vai trò quản trị viên.
 │   │   ├── NhanVien.h                Kế thừa NguoiDung và xác định vai trò nhân viên bán vé.
-│   │   ├── CaTruc.h                  Biểu diễn ca làm thực tế, nhân viên phụ trách, doanh thu và trạng thái trả lương.
+│   │   ├── CaTruc.h                  Giữ lịch, giờ vào và ra, doanh thu, tiền công và trạng thái trả lương.
 │   │   ├── CaTrucMau.h               Biểu diễn một phân công lặp lại theo thứ và khung giờ.
 │   │   └── ThongKeKyVM.h             Chứa số vé, doanh thu theo phim, chi phí lương và lợi nhuận của kỳ báo cáo.
 │   ├── dichvu/
@@ -151,6 +159,7 @@ CINEMA/
 │   │   ├── GiaoDienDatVe.h           Hiển thị lịch chiếu và hướng dẫn chọn suất, chọn ghế, xác nhận mua.
 │   │   ├── GiaoDienNhanSu.h          Quản lý tài khoản nhân viên, hiển thị bảng lương và xử lý thanh toán lương.
 │   │   ├── GiaoDienCaTruc.h          Xếp ca theo ngày, đổi ca và chỉnh phân công trong lịch tuần mẫu.
+│   │   ├── GiaoDienChamCong.h        Nhận ca, kết ca, tiếp tục sau gián đoạn và xác minh giờ công.
 │   │   ├── GiaoDienBaoCao.h          Cho chọn kỳ và hiển thị doanh thu, chi phí nhân sự, lợi nhuận.
 │   │   ├── HoTroNhapLieuUI.h         Nhận biết lệnh hủy và kiểm tra số thứ tự người dùng nhập.
 │   │   └── TienIchConsole.h          Vẽ khung, tô màu, đọc phím và hiển thị thông báo trên console.
@@ -166,7 +175,7 @@ CINEMA/
 │   ├── suatchieu.txt                 Lưu lịch chiếu, phòng và trạng thái ghế của từng suất.
 │   ├── hoadon.txt                    Lưu mỗi vé trên một dòng, dùng mã hóa đơn để nhóm vé cùng lần mua.
 │   ├── nguoidung.txt                 Lưu tài khoản đăng nhập, vai trò và thông tin nhân viên.
-│   ├── catruc.txt                    Lưu phân công theo ngày, doanh thu ca và trạng thái trả lương.
+│   ├── catruc.txt                    Lưu phân công, chấm công, doanh thu ca và trạng thái trả lương.
 │   └── catruc_mau.txt                Lưu phân công thường lệ theo thứ và khung giờ.
 ├── so-do-ban-ve.svg                  Sơ đồ lớp từ suất chiếu, ghế đến vé và hóa đơn.
 ├── .gitignore                        Quy định các tệp Git bỏ qua, gồm bản biên dịch, tệp tạm và bản sao lưu.
@@ -215,7 +224,7 @@ Các tệp trong `dulieu/` dùng UTF-8, các trường được phân cách bằ
 | `suatchieu.txt` | Ngày giờ, phòng và trạng thái ghế cho từng suất |
 | `hoadon.txt` | Mỗi dòng lưu một vé. Các vé cùng giao dịch dùng chung mã hóa đơn. |
 | `nguoidung.txt` | Tài khoản đăng nhập và thông tin nhân viên |
-| `catruc.txt` | Ca thực tế, doanh thu ca và trạng thái trả lương |
+| `catruc.txt` | Phân công, giờ vào và ra, người duyệt, lý do, doanh thu ca và trạng thái trả lương |
 | `catruc_mau.txt` | Phân công thường lệ theo thứ và khung giờ |
 
 Một lượt bán vé cập nhật cả sơ đồ ghế lẫn hóa đơn. Trước khi thay hai tệp, chương trình sao lưu dữ liệu và ghi nhật ký giao dịch. Nếu ứng dụng bị đóng giữa chừng, lần mở sau sẽ dùng nhật ký để khôi phục hai tệp về trước lượt bán dang dở. Nếu dữ liệu hiện tại hoặc tương lai có sai lệch ảnh hưởng đến bán vé, chương trình khóa bán và hiển thị thông tin để đối chiếu.

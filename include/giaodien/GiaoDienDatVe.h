@@ -144,7 +144,7 @@ public:
       TienIchConsole::hienThiThanhCong("Giao dịch đặt vé hoàn tất! Hóa đơn đã được lập thành công.");
       if (!dvDatVe.dongBoDoanhThuCa(dvCaTruc))
         TienIchConsole::hienThiLoi("Vé đã lưu, nhưng chưa cập nhật được doanh thu ca. Không bán lại giao dịch này; đối soát khi mở lại ứng dụng.");
-      if (!ca) TienIchConsole::hienThiLoi("Giao dịch ngoài ca đã phân công: được ghi vào doanh số ngày, chưa gán ca.");
+      if (!ca) TienIchConsole::hienThiLoi("Chưa có ca đang chấm công trong khung giờ này. Giao dịch đã ghi vào doanh số ngày.");
     }
     TienIchConsole::choPhimBatKy();
   }

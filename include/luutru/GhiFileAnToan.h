@@ -27,14 +27,25 @@ inline bool thayTheFileAnToan(const std::filesystem::path &tam,
 
 // Chỉ thay file đích sau khi đã ghi và đóng thành công file tạm.
 // Ứng dụng chỉ hỗ trợ một tiến trình ghi dữ liệu tại một thời điểm.
-template <typename Ghi> bool ghiFileAnToan(const std::string &path, Ghi ghi) {
+template <typename Ghi> bool ghiFileAnToan(const std::string &path, Ghi ghi,
+                                          bool dayXuongDia = false) {
   const std::filesystem::path dich = duongDanTuUtf8(path);
   const std::filesystem::path tam = duongDanTuUtf8(path + ".writing");
   std::ofstream file(tam, std::ios::binary | std::ios::trunc);
   if (!file) return false;
   ghi(file);
   file.close();
-  if (!file.fail() && thayTheFileAnToan(tam, dich)) return true;
+  bool daGhi = !file.fail();
+  if (daGhi && dayXuongDia) {
+    HANDLE h = CreateFileW(tam.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+                           FILE_ATTRIBUTE_NORMAL, nullptr);
+    daGhi = h != INVALID_HANDLE_VALUE;
+    if (daGhi) {
+      daGhi = FlushFileBuffers(h) != 0;
+      CloseHandle(h);
+    }
+  }
+  if (daGhi && thayTheFileAnToan(tam, dich)) return true;
   std::error_code ec;
   std::filesystem::remove(tam, ec);
   return false;

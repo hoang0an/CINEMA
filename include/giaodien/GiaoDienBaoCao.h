@@ -129,6 +129,7 @@ public:
       snprintf(bLTong, sizeof(bLTong), "  • Tổng chi phí lương:    %s VNĐ",
                TienIchConsole::dinhDangTien(tk.tongChiPhiLuong).c_str());
       TienIchConsole::veDong(bCa);
+      TienIchConsole::veDong("  • Ca chờ xác minh:       " + std::to_string(tk.soCaChoXacMinh) + " ca");
       TienIchConsole::veDong(bLTra);
       TienIchConsole::veDong(bLNo);
       TienIchConsole::veDong(bLTong);

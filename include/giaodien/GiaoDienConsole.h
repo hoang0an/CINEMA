@@ -11,6 +11,7 @@
 #include "../tienich/TienIchNgay.h"
 #include "GiaoDienBaoCao.h"
 #include "GiaoDienCaTruc.h"
+#include "GiaoDienChamCong.h"
 #include "GiaoDienDatVe.h"
 #include "GiaoDienNhanSu.h"
 #include "GiaoDienPhim.h"
@@ -34,6 +35,7 @@ private:
   GiaoDienCaTruc gdCaTruc;
   GiaoDienNhanSu gdNhanSu;
   GiaoDienBaoCao gdBaoCao;
+  GiaoDienChamCong gdChamCong;
 
 public:
   GiaoDienConsole(const GiaoDienConsole &) = delete;
@@ -45,7 +47,7 @@ public:
         gdDatVe(dvPhim, dvDatVe, dvCaTruc),
         gdCaTruc(dvCaTruc, dvLichMau, dvNguoiDung, dvDatVe),
         gdNhanSu(dvNguoiDung, dvCaTruc, dvLichMau, dvDatVe, gdCaTruc),
-        gdBaoCao(dvDatVe, dvCaTruc) {
+        gdBaoCao(dvDatVe, dvCaTruc), gdChamCong(dvCaTruc, dvNguoiDung, dvDatVe) {
     const bool napPhimOK = QuanLyFile::docDanhSachPhim("dulieu/phim.txt", dvPhim.layDanhSach());
     dvPhim.datDuLieuHopLe(napPhimOK);
     if (!napPhimOK) {
@@ -112,6 +114,8 @@ public:
     nguoiDungHienTai = dvNguoiDung.dangNhap(tk, mk);
     if (nguoiDungHienTai != nullptr) {
       soLanDangNhapSai = 0;
+      if (nguoiDungHienTai->layVaiTro() == "Nhân viên")
+        gdChamCong.nhanHoacTiepTuc(nguoiDungHienTai->layMa(), true);
       TienIchConsole::hienThiThanhCongTamThoi(
           std::string("Xin chào: ") + nguoiDungHienTai->layHoTen() + " (" +
           nguoiDungHienTai->layVaiTro() + ")", 1500);
@@ -177,6 +181,7 @@ public:
         TienIchConsole::veDong("6. Quản lý tài khoản nhân viên");
       }
 
+      TienIchConsole::veDong("7. Xác minh chấm công | Chờ xử lý: " + std::to_string(gdChamCong.demChoXacMinh()));
       TienIchConsole::veDong("0. Đăng xuất");
       TienIchConsole::veDongTrong();
       TienIchConsole::veKhungDuoi();
@@ -203,6 +208,9 @@ public:
       case '6':
         gdNhanSu.menuQuanLyNhanVien(nguoiDungHienTai);
         break;
+      case '7':
+        gdChamCong.doiSoat(nguoiDungHienTai->layMa());
+        break;
       case '0':
       case 27:
         TienIchConsole::hienThiThanhCongTamThoi("Đăng xuất thành công!", 800);
@@ -227,6 +235,8 @@ public:
       TienIchConsole::veKhungGiua();
       TienIchConsole::veDongTrong();
       TienIchConsole::veDong("1. Bán vé tại quầy");
+      if (gdChamCong.dangTrongCa()) gdChamCong.hienCaTrongPhien();
+      else TienIchConsole::veDong("2. Nhận ca đang được phân công");
       TienIchConsole::veDong("0. Đăng xuất");
       TienIchConsole::veDongTrong();
       TienIchConsole::veKhungDuoi();
@@ -238,10 +248,14 @@ public:
       case '1':
         gdDatVe.xemLichChieuInteractive(nguoiDungHienTai, false);
         break;
+      case '2':
+        gdChamCong.nhanHoacTiepTuc(nguoiDungHienTai->layMa(), false);
+        break;
 
       case '0':
       case 27:
-        TienIchConsole::hienThiThanhCongTamThoi("Đăng xuất thành công! Chúc bạn ca làm việc thuận lợi.", 800);
+        if (!gdChamCong.roiPhien(nguoiDungHienTai->layMa())) break;
+        TienIchConsole::hienThiThanhCongTamThoi("Đã đăng xuất.", 800);
         dangOTrongMenu = false;
         break;
 
