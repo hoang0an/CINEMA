@@ -16,27 +16,105 @@ Chương trình tự bổ sung lịch trong 7 ngày tính từ hôm nay, giữ c
 
 ## Thiết kế hướng đối tượng và cấu trúc dữ liệu
 
+### Suất chiếu, ghế và hóa đơn
+
+![Sơ đồ sáu lớp bán vé. Suất chiếu giữ mã phim và sở hữu sơ đồ phòng. Phòng chứa ma trận ghế. Hóa đơn chứa danh sách vé, mỗi vé lưu mã suất và mã ghế.](docs/so-do-ban-ve.svg)
+
+Hình thoi đặc nằm ở phía lớp sở hữu. Các mũi tên mang nhãn `maPhim` và `maSuatChieu` biểu diễn liên kết qua mã. Trong các sơ đồ, `+` là thành viên công khai, `-` là riêng tư và `#` là thành viên mà lớp dẫn xuất có thể truy cập.
+
+**Ví dụ bán hai ghế A1 và A2.** Thu ngân chọn hai ghế trong cùng một suất. `DichVuDatVe::datNhieuVe()` kiểm tra giờ bán, tọa độ, ghế trùng và ghế đã đặt. Khi cả hai ghế hợp lệ, hệ thống cập nhật sơ đồ của suất đó, tạo hai đối tượng `Ve` và đưa chúng vào cùng một `HoaDon`. Mỗi lần gọi `HoaDon::themVe()`, hóa đơn cộng giá của vé vào tổng tiền. Hai ghế A1 và A2 của suất kế tiếp có trạng thái riêng. [Xem xử lý bán vé](include/dichvu/DichVuDatVe.h) · [Xem cách hóa đơn tính tiền](include/models/HoaDon.h)
+
+### Tài khoản và phân quyền
+
 ```mermaid
 classDiagram
+    direction TB
     class NguoiDung {
         <<abstract>>
+        #string maNguoiDung
+        #string taiKhoan
+        +kiemTraDangNhap(string tk, string mk) bool
+        +layVaiTro() string*
+        +layMaVaiTro() string*
+    }
+    class QuanTriVien {
         +layVaiTro() string
         +layMaVaiTro() string
     }
+    class NhanVien {
+        +layVaiTro() string
+        +layMaVaiTro() string
+    }
+    class DichVuNguoiDung {
+        -DanhSachLienKet dsNguoiDung
+        +dangNhap(string tk, string mk)
+    }
     NguoiDung <|-- QuanTriVien
     NguoiDung <|-- NhanVien
-    SuatChieu *-- PhongChieu : sơ đồ phòng của suất
-    PhongChieu *-- Ghe : ma trận ghế
-    HoaDon *-- Ve : danh sách vé
+    DichVuNguoiDung --> NguoiDung : duyệt danh sách tài khoản
 ```
 
-| Khái niệm | Ví dụ trong mã nguồn |
+`DichVuNguoiDung` duyệt `DanhSachLienKet<NguoiDung*>` để xác thực tài khoản. Khi tìm được người dùng, `GiaoDienConsole` gọi `layVaiTro()` qua con trỏ lớp cơ sở. Đối tượng `QuanTriVien` trả về “Quản trị viên” để mở menu quản lý, còn `NhanVien` trả về “Nhân viên” để mở màn hình thu ngân. [Lớp cơ sở](include/models/NguoiDung.h) · [Xác thực tài khoản](include/dichvu/DichVuNguoiDung.h) · [Chọn menu](include/giaodien/GiaoDienConsole.h)
+
+### Lịch tuần mẫu, ca thực tế và doanh thu
+
+```mermaid
+classDiagram
+    direction TB
+    class DichVuLichMau {
+        -vector~CaTrucMau~ dsCaMau
+        +coCaKhuyet() bool
+    }
+    class CaTrucMau {
+        -int thu
+        -string tenCa
+        -string maNV
+        +ganNhanVien(string nvMoi) void
+        +coNhanVien() bool
+    }
+    class DichVuCaTruc {
+        -vector~CaTruc~ dsCaTruc
+        +doiSoatDoanhThu(string maCa, double tongTien) bool
+    }
+    class CaTruc {
+        -string maCa
+        -string ngay
+        -string maNVPhanCong
+        -string maNVThucTe
+        -double doanhThu
+        +coLamThay() bool
+        +danhDauDaThanhToan() void
+    }
+    class HoaDon {
+        -string maCa
+        -string maNhanVien
+        +layTongTien() double
+    }
+    DichVuLichMau "1" *-- "0..*" CaTrucMau : lịch theo thứ
+    DichVuCaTruc "1" *-- "0..*" CaTruc : lịch theo ngày
+    HoaDon --> "0..1" CaTruc : tra theo maCa
+```
+
+Lịch mẫu trả lời “ai thường trực ca chiều thứ Hai?”. Ca thực tế ghi **ngày làm, người được phân công và người thực sự làm**, nên vẫn theo dõi được trường hợp làm thay. Khi bán vé, chương trình tìm ca theo mã người thực sự làm, ngày và giờ lập hóa đơn. Nếu tìm thấy ca, hóa đơn lưu `maCa` để đối soát doanh thu. Nếu bán ngoài ca, trường này để trống và hóa đơn vẫn được tính vào doanh số ngày. [Tìm ca đang làm](include/dichvu/DichVuCaTruc.h) · [Gắn mã ca khi bán vé](include/giaodien/GiaoDienDatVe.h)
+
+### Bốn tính chất OOP thể hiện ở đâu?
+
+| Tính chất | Ví dụ trong đồ án |
 | --- | --- |
-| Trừu tượng và kế thừa | `NguoiDung` khai báo phương thức thuần ảo `layVaiTro()`. Hai lớp `QuanTriVien` và `NhanVien` kế thừa thông tin tài khoản và cài đặt phương thức này. |
-| Đa hình | Sau khi đăng nhập, giao diện gọi `layVaiTro()` qua con trỏ `NguoiDung` để mở đúng menu của người dùng hiện tại. |
-| Đóng gói | Lớp `Ghe` giữ trạng thái đặt ghế ở thuộc tính riêng. Mã bán vé đọc trạng thái qua `kiemTraDaDat()` và đánh dấu ghế bằng `datGhe()`. |
-| Ma trận | `PhongChieu` dùng `MaTran<Ghe>` để lưu sơ đồ theo hàng và cột. Mỗi `SuatChieu` sở hữu một sơ đồ phòng riêng. |
-| Danh sách liên kết | `DichVuPhim` dùng `DanhSachLienKet<Phim>` để quản lý danh mục. `HoaDon` dùng `DanhSachLienKet<Ve>` vì số vé thay đổi theo mỗi lần mua. |
+| Trừu tượng | `NguoiDung` khai báo hai hàm thuần ảo `layVaiTro()` và `layMaVaiTro()`. Giao diện có thể hỏi vai trò qua cùng một kiểu tài khoản. |
+| Kế thừa | `QuanTriVien` và `NhanVien` dùng chung mã người dùng, tên tài khoản và phương thức kiểm tra đăng nhập của `NguoiDung`. Mỗi lớp con cài đặt hai hàm vai trò. |
+| Đa hình | Cùng lời gọi `nguoiDungHienTai->layVaiTro()`, C++ chọn phiên bản của lớp thực tế tại thời điểm chạy. Kết quả quyết định menu xuất hiện sau đăng nhập. |
+| Đóng gói | `HoaDon` giữ `dsVe` và `tongTien` ở phạm vi riêng tư. Phương thức `themVe()` vừa thêm vé vừa tăng tổng tiền, giúp hai giá trị luôn khớp khi thêm vé. |
+
+### Vì sao dùng ma trận và danh sách liên kết?
+
+| Cấu trúc | Nơi sử dụng | Lý do |
+| --- | --- | --- |
+| `MaTran<Ghe>` | `PhongChieu::soDoGhe` | Sơ đồ phòng có số hàng và cột xác định. Từ vị trí ghế trên màn hình có thể truy cập trực tiếp ô tương ứng. |
+| `DanhSachLienKet<Ve>` | `HoaDon::dsVe` | Số vé phụ thuộc số ghế khách chọn. Danh sách giữ con trỏ cuối để nối thêm vé, sau đó duyệt các nút khi in hóa đơn. |
+| `DanhSachLienKet<Phim>` | `DichVuPhim::dsPhim` | Danh mục thay đổi khi thêm hoặc xóa phim. Chức năng tìm kiếm duyệt danh sách để lấy những phim khớp từ khóa. |
+
+Cả ma trận và danh sách liên kết đều được nhóm cài đặt bằng C++ template. [MaTran.h](include/cautruc/MaTran.h) · [DanhSachLienKet.h](include/cautruc/DanhSachLienKet.h)
 
 ## Cấu trúc mã nguồn
 
@@ -91,6 +169,7 @@ CINEMA/
 │   ├── catruc.txt                    Lưu phân công theo ngày, doanh thu ca và trạng thái trả lương.
 │   └── catruc_mau.txt                Lưu phân công thường lệ theo thứ và khung giờ.
 ├── docs/
+│   ├── so-do-ban-ve.svg                Sơ đồ lớp từ suất chiếu, ghế đến vé và hóa đơn.
 │   ├── BAN_GIAO_CA_20261112.md       Ghi lại tiến độ rà soát, sửa lỗi và việc bàn giao ngày 12/11/2026.
 │   └── SUA_LOI_20261112.md           Tổng hợp lỗi đã sửa và kết quả đối soát vé, ghế, hóa đơn ngày 12/11/2026.
 ├── .gitignore                        Quy định các tệp Git bỏ qua, gồm bản biên dịch, tệp tạm và bản sao lưu.
