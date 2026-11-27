@@ -18,7 +18,7 @@ Chương trình tự bổ sung lịch trong 7 ngày tính từ hôm nay, giữ c
 
 ### Suất chiếu, ghế và hóa đơn
 
-![Sơ đồ sáu lớp bán vé. Suất chiếu giữ mã phim và sở hữu sơ đồ phòng. Phòng chứa ma trận ghế. Hóa đơn chứa danh sách vé, mỗi vé lưu mã suất và mã ghế.](docs/so-do-ban-ve.svg)
+![Sơ đồ sáu lớp bán vé. Suất chiếu giữ mã phim và sở hữu sơ đồ phòng. Phòng chứa ma trận ghế. Hóa đơn chứa danh sách vé, mỗi vé lưu mã suất và mã ghế.](so-do-ban-ve.svg)
 
 Hình thoi đặc nằm ở phía lớp sở hữu. Các mũi tên mang nhãn `maPhim` và `maSuatChieu` biểu diễn liên kết qua mã. Trong các sơ đồ, `+` là thành viên công khai, `-` là riêng tư và `#` là thành viên mà lớp dẫn xuất có thể truy cập.
 
@@ -168,10 +168,7 @@ CINEMA/
 │   ├── nguoidung.txt                 Lưu tài khoản đăng nhập, vai trò và thông tin nhân viên.
 │   ├── catruc.txt                    Lưu phân công theo ngày, doanh thu ca và trạng thái trả lương.
 │   └── catruc_mau.txt                Lưu phân công thường lệ theo thứ và khung giờ.
-├── docs/
-│   ├── so-do-ban-ve.svg                Sơ đồ lớp từ suất chiếu, ghế đến vé và hóa đơn.
-│   ├── BAN_GIAO_CA_20261112.md       Ghi lại tiến độ rà soát, sửa lỗi và việc bàn giao ngày 12/11/2026.
-│   └── SUA_LOI_20261112.md           Tổng hợp lỗi đã sửa và kết quả đối soát vé, ghế, hóa đơn ngày 12/11/2026.
+├── so-do-ban-ve.svg                  Sơ đồ lớp từ suất chiếu, ghế đến vé và hóa đơn.
 ├── .gitignore                        Quy định các tệp Git bỏ qua, gồm bản biên dịch, tệp tạm và bản sao lưu.
 └── README.md                         Giới thiệu đồ án và hướng dẫn biên dịch, đăng nhập, chạy demo.
 ```
