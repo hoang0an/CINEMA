@@ -42,17 +42,59 @@ classDiagram
 
 ```text
 CINEMA/
-├── source/main.cpp    Điểm khởi chạy ứng dụng
+├── source/
+│   └── main.cpp                      Bật UTF-8, kiểm tra ứng dụng đã mở chưa và khởi chạy giao diện.
 ├── include/
-│   ├── cautruc/       Danh sách liên kết và ma trận
-│   ├── models/        Phim, suất chiếu, phòng, ghế, vé, hóa đơn, tài khoản và ca
-│   ├── dichvu/        Xử lý danh mục phim, đặt vé, nhân sự và chia ca
-│   ├── giaodien/      Menu quản trị, màn hình thu ngân và báo cáo
-│   ├── luutru/        Đọc ghi tệp và khôi phục giao dịch
-│   └── tienich/       Xử lý ngày giờ và băm mật khẩu
-├── dulieu/            Dữ liệu mẫu dùng khi chạy chương trình
-├── docs/              Ghi chú kỹ thuật trên GitHub
-└── README.md
+│   ├── cautruc/
+│   │   ├── DanhSachLienKet.h         Cài đặt danh sách liên kết với thao tác thêm, xóa và duyệt nút.
+│   │   └── MaTran.h                  Lưu phần tử theo hàng và cột, dùng để biểu diễn sơ đồ ghế.
+│   ├── models/
+│   │   ├── Phim.h                    Lưu thông tin phim, thời lượng, đợt chiếu và trạng thái chiếu.
+│   │   ├── SuatChieu.h               Gắn phim với ngày, giờ và sơ đồ phòng riêng cho mỗi suất.
+│   │   ├── PhongChieu.h              Quản lý ma trận ghế và hiển thị sơ đồ phòng.
+│   │   ├── Ghe.h                     Lưu mã, vị trí, loại, giá và trạng thái đặt của một ghế.
+│   │   ├── Ve.h                      Ghi thông tin và hiển thị vé cho một ghế ở một suất chiếu.
+│   │   ├── HoaDon.h                  Gom các vé trong một lần mua và tính tổng tiền.
+│   │   ├── NguoiDung.h               Định nghĩa lớp tài khoản chung và phương thức xác định vai trò.
+│   │   ├── QuanTriVien.h             Kế thừa NguoiDung và xác định vai trò quản trị viên.
+│   │   ├── NhanVien.h                Kế thừa NguoiDung và xác định vai trò nhân viên bán vé.
+│   │   ├── CaTruc.h                  Biểu diễn ca làm thực tế, nhân viên phụ trách, doanh thu và trạng thái trả lương.
+│   │   ├── CaTrucMau.h               Biểu diễn một phân công lặp lại theo thứ và khung giờ.
+│   │   └── ThongKeKyVM.h             Chứa số vé, doanh thu theo phim, chi phí lương và lợi nhuận của kỳ báo cáo.
+│   ├── dichvu/
+│   │   ├── DichVuPhim.h              Thêm, sửa, xóa, tìm phim và sắp xếp theo thời lượng.
+│   │   ├── DichVuDatVe.h             Xếp lịch chiếu, kiểm tra ghế và ghi nhận giao dịch bán vé.
+│   │   ├── DichVuNguoiDung.h         Quản lý tài khoản nhân viên và xử lý đổi mật khẩu.
+│   │   ├── DichVuCaTruc.h            Quản lý ca thực tế, người làm thay, doanh thu ca và trả lương.
+│   │   └── DichVuLichMau.h           Cập nhật phân công trong lịch tuần mẫu và phát hiện ca khuyết.
+│   ├── giaodien/
+│   │   ├── GiaoDienConsole.h         Xử lý đăng nhập và mở menu theo vai trò người dùng.
+│   │   ├── GiaoDienPhim.h            Hiển thị danh mục, biểu mẫu thêm hoặc sửa phim và kết quả sắp xếp.
+│   │   ├── GiaoDienDatVe.h           Hiển thị lịch chiếu và hướng dẫn chọn suất, chọn ghế, xác nhận mua.
+│   │   ├── GiaoDienNhanSu.h          Quản lý tài khoản nhân viên, hiển thị bảng lương và xử lý thanh toán lương.
+│   │   ├── GiaoDienCaTruc.h          Xếp ca theo ngày, đổi ca và chỉnh phân công trong lịch tuần mẫu.
+│   │   ├── GiaoDienBaoCao.h          Cho chọn kỳ và hiển thị doanh thu, chi phí nhân sự, lợi nhuận.
+│   │   ├── HoTroNhapLieuUI.h         Nhận biết lệnh hủy và kiểm tra số thứ tự người dùng nhập.
+│   │   └── TienIchConsole.h          Vẽ khung, tô màu, đọc phím và hiển thị thông báo trên console.
+│   ├── luutru/
+│   │   ├── QuanLyFile.h              Đọc, kiểm tra và ghi các bản ghi như phim, suất chiếu, hóa đơn và tài khoản.
+│   │   ├── GhiFileAnToan.h           Ghi qua tệp tạm và ngăn hai bản chương trình chạy cùng lúc.
+│   │   └── NhatKyGiaoDich.h          Đánh dấu tiến độ bán vé và kiểm tra bản sao phục vụ khôi phục.
+│   └── tienich/
+│       ├── TienIchNgay.h             Kiểm tra, chuẩn hóa và tính toán ngày giờ cho lịch chiếu và ca trực.
+│       └── BamMatKhau.h              Tạo giá trị băm có salt và kiểm tra mật khẩu khi xác thực.
+├── dulieu/
+│   ├── phim.txt                      Lưu danh mục phim, thời lượng và đợt chiếu.
+│   ├── suatchieu.txt                 Lưu lịch chiếu, phòng và trạng thái ghế của từng suất.
+│   ├── hoadon.txt                    Lưu mỗi vé trên một dòng, dùng mã hóa đơn để nhóm vé cùng lần mua.
+│   ├── nguoidung.txt                 Lưu tài khoản đăng nhập, vai trò và thông tin nhân viên.
+│   ├── catruc.txt                    Lưu phân công theo ngày, doanh thu ca và trạng thái trả lương.
+│   └── catruc_mau.txt                Lưu phân công thường lệ theo thứ và khung giờ.
+├── docs/
+│   ├── BAN_GIAO_CA_20261112.md       Ghi lại tiến độ rà soát, sửa lỗi và việc bàn giao ngày 12/11/2026.
+│   └── SUA_LOI_20261112.md           Tổng hợp lỗi đã sửa và kết quả đối soát vé, ghế, hóa đơn ngày 12/11/2026.
+├── .gitignore                        Quy định các tệp Git bỏ qua, gồm bản biên dịch, tệp tạm và bản sao lưu.
+└── README.md                         Giới thiệu đồ án và hướng dẫn biên dịch, đăng nhập, chạy demo.
 ```
 
 ## Biên dịch và chạy trên Windows
