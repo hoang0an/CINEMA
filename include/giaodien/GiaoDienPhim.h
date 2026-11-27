@@ -411,7 +411,7 @@ public:
       } else if (ch == 'f' || ch == 'F') {
         printf("\n\t\tNhập từ khóa tìm kiếm hoặc [0] / Enter để hủy: ");
         std::string kw;
-        if (!std::getline(std::cin, kw)) break;
+        if (!TienIchConsole::docDongUtf8(kw)) break;
         std::string trimmedKw = QuanLyFile::trim(kw);
         if (!trimmedKw.empty()) {
           if (trimmedKw == "0" || trimmedKw == "q" || trimmedKw == "Q" || trimmedKw == "huy") {

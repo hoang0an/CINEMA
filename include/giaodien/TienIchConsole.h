@@ -894,6 +894,25 @@ public:
     return result;
   }
 
+  // Đọc trực tiếp Unicode từ console, dùng UTF-8 khi đầu vào là pipe hoặc tệp.
+  static bool docDongUtf8(std::string &dong) {
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    DWORD mode = 0;
+    if (!GetConsoleMode(input, &mode)) return static_cast<bool>(std::getline(std::cin, dong));
+
+    std::wstring text;
+    wchar_t buffer[256];
+    DWORD count;
+    do {
+      if (!ReadConsoleW(input, buffer, 256, &count, nullptr) || count == 0) return false;
+      text.append(buffer, count);
+    } while (text.back() != L'\n');
+    text.pop_back();
+    if (!text.empty() && text.back() == L'\r') text.pop_back();
+    dong = wstringSangUtf8(text);
+    return true;
+  }
+
   // Nhap chuoi ky tu tuong tac voi khoa phim vat ly theo thoi gian thuc (Keystroke MaxLength Input Mask):
   // - Ho tro go tieng Viet (Unikey / EVKey Telex/VNI) 100% qua _getwch() va phan biet thong minh _kbhit()
   // - Chan vat ly khong cho phep go qua maxLen (mac dinh len den 100 ky tu), phat am thanh bip \a

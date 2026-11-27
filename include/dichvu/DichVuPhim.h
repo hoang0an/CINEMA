@@ -316,33 +316,40 @@ public:
     return true;
   }
 
-  // Chuyen chuoi sang chu thuong de tim kiem khong phan biet hoa thuong
-  static std::string chuyenChuThuong(const std::string &s) {
-    std::string res = s;
-    for (size_t i = 0; i < res.length(); i++) {
-      res[i] = (char)tolower((unsigned char)res[i]);
-    }
-    return res;
+private:
+  static std::wstring sangUnicode(const std::string &s) {
+    if (s.empty()) return {};
+    const int bytes = static_cast<int>(s.size());
+    const int count = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS,
+                                          s.data(), bytes, nullptr, 0);
+    if (count <= 0) return {};
+    std::wstring wide(count, L'\0');
+    if (!MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), bytes,
+                             wide.data(), count)) return {};
+    return wide;
   }
 
-  // Tim kiem phim theo tu khoa tren ca Ma, Ten, The loai va Dao dien
+public:
   DanhSachLienKet<Phim> timKiemPhim(const std::string &tuKhoa) const {
     DanhSachLienKet<Phim> ketQua;
-    std::string tuKhoaLower = chuyenChuThuong(tuKhoa);
-
+    const std::wstring khoa = sangUnicode(tuKhoa);
+    if (!tuKhoa.empty() && khoa.empty()) return ketQua;
+    const auto khop = [&](const std::string &truong) {
+      if (khoa.empty()) return true;
+      const std::wstring giaTri = sangUnicode(truong);
+      return !giaTri.empty() &&
+             FindNLSStringEx(LOCALE_NAME_INVARIANT,
+                             FIND_FROMSTART | NORM_IGNORECASE | NORM_IGNORENONSPACE,
+                             giaTri.data(), static_cast<int>(giaTri.size()),
+                             khoa.data(), static_cast<int>(khoa.size()),
+                             nullptr, nullptr, nullptr, 0) >= 0;
+    };
     Nut<Phim> *hienTai = dsPhim.layDau();
     while (hienTai != nullptr) {
-      std::string maLower = chuyenChuThuong(hienTai->duLieu.layMaPhim());
-      std::string tenLower = chuyenChuThuong(hienTai->duLieu.layTenPhim());
-      std::string theLoaiLower = chuyenChuThuong(hienTai->duLieu.layTheLoai());
-      std::string daoDienLower = chuyenChuThuong(hienTai->duLieu.layDaoDien());
-      std::string ttLower = chuyenChuThuong(hienTai->duLieu.layChuoiTrangThai());
-
-      if (maLower.find(tuKhoaLower) != std::string::npos ||
-          tenLower.find(tuKhoaLower) != std::string::npos ||
-          theLoaiLower.find(tuKhoaLower) != std::string::npos ||
-          daoDienLower.find(tuKhoaLower) != std::string::npos ||
-          ttLower.find(tuKhoaLower) != std::string::npos) {
+      const Phim &phim = hienTai->duLieu;
+      if (khop(phim.layMaPhim()) || khop(phim.layTenPhim()) ||
+          khop(phim.layTheLoai()) || khop(phim.layDaoDien()) ||
+          khop(phim.layChuoiTrangThai())) {
         ketQua.themCuoi(hienTai->duLieu);
       }
       hienTai = hienTai->tiepTheo;
