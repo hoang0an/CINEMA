@@ -184,13 +184,13 @@ git clone https://github.com/hoang0an/CINEMA.git
 cd CINEMA
 ```
 
-**2. Biên dịch và mở chương trình.** Chạy từ thư mục gốc của dự án để chương trình tìm thấy `dulieu/`.
+**2. Biên dịch chương trình.** Chạy lệnh sau tại thư mục gốc của dự án.
 
 ```powershell
-g++ --version
 g++ -std=c++17 -Wall -Wextra -Wpedantic -static -I include source/main.cpp -o rapchieuphim.exe
-if ($LASTEXITCODE -eq 0) { .\rapchieuphim.exe }
 ```
+
+Sau khi biên dịch thành công, chạy `.\rapchieuphim.exe` ngay tại thư mục này để chương trình tìm thấy `dulieu/`.
 
 Nếu PowerShell không tìm thấy `g++`, thêm thư mục `bin` của MinGW-w64 vào `PATH` rồi mở lại PowerShell.
 
