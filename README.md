@@ -1,16 +1,72 @@
-# Quản lý rạp chiếu phim — PBL2
+# 🎬 CINEMA · Quản lý rạp chiếu phim
 
-**Nhóm 13:** Thái Nhật Hoàng Ân – Phan Nhật Hoàng.
+Đồ án PBL2 của **Nhóm 13**, thực hiện bởi **Thái Nhật Hoàng Ân** và **Phan Nhật Hoàng**. Chương trình viết bằng C++17, chạy trên Windows Console và lưu dữ liệu vào tệp văn bản.
 
-Ứng dụng C++17 chạy trên Windows Console, phục vụ học tập lập trình hướng đối tượng và cấu trúc dữ liệu.
+## Bài toán và chức năng
 
-## Build và chạy
+Một ghế có thể đã bán ở suất chiều nhưng vẫn còn trống ở suất tối trong cùng phòng. Vì vậy, chương trình quản lý ghế theo **từng suất chiếu**. Khi thu ngân bán vé, hệ thống kiểm tra giờ chiếu và ghế trống, ghi vé vào hóa đơn rồi dùng dữ liệu đó để tổng hợp doanh thu.
 
-Repository chỉ cần nội dung của **`Rap chieu phim`**. Không cần báo cáo, `artifacts` hoặc công cụ ở thư mục cha.
+| Người sử dụng | Công việc trong chương trình |
+| --- | --- |
+| Quản trị viên | Thêm, sửa, tìm và sắp xếp phim theo thời lượng. Xem lịch chiếu của 5 phòng, quản lý tài khoản nhân viên, xếp ca, phân công làm thay và quyết toán lương. |
+| Quản trị viên | Tra cứu số vé, số hóa đơn, doanh thu và chi phí nhân sự theo kỳ. |
+| Thu ngân | Chọn suất chưa bắt đầu, xem sơ đồ phòng, chọn một hoặc nhiều ghế trống và xác nhận bán vé trong cùng một hóa đơn. |
 
-Yêu cầu: Windows, PowerShell, terminal hỗ trợ UTF-8 và MinGW-w64 có `g++` hỗ trợ C++17. Máy kiểm thử sử dụng GCC 15.2.0. Không cần Python, CMake hay thư viện bên ngoài.
+Chương trình tự bổ sung lịch trong 7 ngày tính từ hôm nay, giữ các suất đã xếp và kiểm tra thời gian sử dụng phòng theo thời lượng phim. Khi bán vé trong ca, hóa đơn ghi nhận nhân viên và mã ca. Vé bán ngoài ca vẫn được tính vào doanh số ngày.
 
-Giải nén repository nếu tải ZIP. Mở PowerShell **tại thư mục có README này, `include`, `source` và `dulieu`**, rồi chạy:
+## Thiết kế hướng đối tượng và cấu trúc dữ liệu
+
+```mermaid
+classDiagram
+    class NguoiDung {
+        <<abstract>>
+        +layVaiTro() string
+        +layMaVaiTro() string
+    }
+    NguoiDung <|-- QuanTriVien
+    NguoiDung <|-- NhanVien
+    SuatChieu *-- PhongChieu : sơ đồ phòng của suất
+    PhongChieu *-- Ghe : ma trận ghế
+    HoaDon *-- Ve : danh sách vé
+```
+
+| Khái niệm | Ví dụ trong mã nguồn |
+| --- | --- |
+| Trừu tượng và kế thừa | `NguoiDung` khai báo phương thức thuần ảo `layVaiTro()`. Hai lớp `QuanTriVien` và `NhanVien` kế thừa thông tin tài khoản và cài đặt phương thức này. |
+| Đa hình | Sau khi đăng nhập, giao diện gọi `layVaiTro()` qua con trỏ `NguoiDung` để mở đúng menu của người dùng hiện tại. |
+| Đóng gói | Lớp `Ghe` giữ trạng thái đặt ghế ở thuộc tính riêng. Mã bán vé đọc trạng thái qua `kiemTraDaDat()` và đánh dấu ghế bằng `datGhe()`. |
+| Ma trận | `PhongChieu` dùng `MaTran<Ghe>` để lưu sơ đồ theo hàng và cột. Mỗi `SuatChieu` sở hữu một sơ đồ phòng riêng. |
+| Danh sách liên kết | `DichVuPhim` dùng `DanhSachLienKet<Phim>` để quản lý danh mục. `HoaDon` dùng `DanhSachLienKet<Ve>` vì số vé thay đổi theo mỗi lần mua. |
+
+## Cấu trúc mã nguồn
+
+```text
+CINEMA/
+├── source/main.cpp    Điểm khởi chạy ứng dụng
+├── include/
+│   ├── cautruc/       Danh sách liên kết và ma trận
+│   ├── models/        Phim, suất chiếu, phòng, ghế, vé, hóa đơn, tài khoản và ca
+│   ├── dichvu/        Xử lý danh mục phim, đặt vé, nhân sự và chia ca
+│   ├── giaodien/      Menu quản trị, màn hình thu ngân và báo cáo
+│   ├── luutru/        Đọc ghi tệp và khôi phục giao dịch
+│   └── tienich/       Xử lý ngày giờ và băm mật khẩu
+├── dulieu/            Dữ liệu mẫu dùng khi chạy chương trình
+├── docs/              Ghi chú kỹ thuật trên GitHub
+└── README.md
+```
+
+## Biên dịch và chạy trên Windows
+
+Cần PowerShell, terminal hỗ trợ UTF-8 và MinGW-w64 có `g++` hỗ trợ C++17. Dự án đã được biên dịch bằng GCC 15.2.0. Giao diện sử dụng Win32 API.
+
+**1. Tải mã nguồn.** Nếu dùng Git, chạy hai lệnh sau. Nếu tải ZIP từ GitHub, hãy giải nén và mở PowerShell trong thư mục chứa `source`, `include` và `dulieu`.
+
+```powershell
+git clone https://github.com/hoang0an/CINEMA.git
+cd CINEMA
+```
+
+**2. Biên dịch và mở chương trình.** Chạy từ thư mục gốc của dự án để chương trình tìm thấy `dulieu/`.
 
 ```powershell
 g++ --version
@@ -18,75 +74,41 @@ g++ -std=c++17 -Wall -Wextra -Wpedantic -static -I include source/main.cpp -o ra
 if ($LASTEXITCODE -eq 0) { .\rapchieuphim.exe }
 ```
 
-Nếu không tìm thấy `g++`, thêm thư mục `bin` của MinGW-w64 vào `PATH`, mở lại PowerShell và kiểm tra `g++ --version`.
+Nếu PowerShell không tìm thấy `g++`, thêm thư mục `bin` của MinGW-w64 vào `PATH` rồi mở lại PowerShell.
 
-Ứng dụng dùng Win32 API nên không build trực tiếp trên Linux/macOS. Đường dẫn `dulieu/` tính theo thư mục làm việc hiện tại: luôn chạy EXE từ thư mục dự án như trên. Chỉ chạy một bản ứng dụng trên một bộ dữ liệu tại một thời điểm.
+### Tài khoản và thao tác demo
 
-## Tài khoản demo
+| Vai trò | Tên đăng nhập | Mật khẩu demo |
+| --- | --- | --- |
+| Quản trị viên | `admin` | `admin123` |
+| Thu ngân | `nhanvien1`, `nhanvien2`, `nhanvien3` | `123456` |
 
-| Vai trò | Tài khoản | Mật khẩu |
-|---|---|---|
-| Quản trị viên | admin | admin123 |
-| Thu ngân | nhanvien1 | 123456 |
-| Thu ngân | nhanvien2 | 123456 |
-| Thu ngân | nhanvien3 | 123456 |
+1. Đăng nhập bằng `admin`, chọn **4. Xem lịch chiếu 5 phòng** để tìm một suất chưa bắt đầu. Lịch phụ thuộc vào ngày trên máy. Nếu danh mục mẫu đã hết đợt chiếu, dùng **2. Thêm phim mới** để thêm phim có đợt chiếu phù hợp.
+2. Đăng xuất, vào bằng `nhanvien1`, chọn **1. Bán vé tại quầy**. Chọn suất, chọn ghế trống và xác nhận. Mở lại cùng suất để xem các ghế vừa bán đã được đánh dấu.
+3. Đăng nhập lại bằng `admin`, chọn **5. Thống kê kinh doanh & doanh thu** và xem kỳ chứa ngày vừa bán vé.
 
-Dữ liệu nhân viên là giả. Mật khẩu lưu văn bản cho demo offline; không sử dụng mật khẩu thật.
+## Dữ liệu và khôi phục giao dịch
 
-## Chức năng và quy tắc
+Các tệp trong `dulieu/` dùng UTF-8, các trường được phân cách bằng ký tự `|`. Trước khi chỉnh dữ liệu demo, hãy đóng chương trình và sao lưu cả thư mục để có thể đưa lịch, ghế và hóa đơn về cùng một thời điểm.
 
-- Quản lý phim: thêm, sửa, xóa, tìm kiếm và sắp xếp theo thời lượng. Khi thêm, chọn tự động xác định trạng thái theo ngày hoặc ngừng chiếu; `Q` hủy.
-- Ngày nhận `YYYY-MM-DD` hoặc `DD/MM/YYYY`. Số ngày chiếu tính cả ngày đầu; một ngày chiếu có ngày kết thúc trùng ngày khởi chiếu. Đọc dữ liệu phim cũ vẫn giữ nguyên ngày kết thúc cũ.
-- Sửa phim: Enter giữ nguyên trường; không thay thời lượng khi còn suất tương lai hoặc rút ngắn đợt qua suất đã xếp. Mở lại phim qua menu trạng thái cần ngày khởi chiếu tương lai.
-- Quota khi thêm/đổi trạng thái: 5 phim đang chiếu và 5 phim sắp chiếu. Nếu chuyển ngày làm vượt quota thì cảnh báo, không tự ngừng phim.
-- Tự bổ sung lịch cho 5 phòng trong 7 ngày, gồm hôm nay; giữ suất đã có và kiểm tra chồng thời lượng. VIP có suất chiếu sớm. Phim có thể chưa có suất nếu lịch kín.
-- Bán nhiều vé trong một hóa đơn; chặn ghế trùng/đã bán và suất đã bắt đầu. Hóa đơn mới lưu mã nhân viên, mã ca nếu có ca đang làm và giờ lập. Bán ngoài ca vẫn ghi doanh số ngày, không tự gán vào ca khác.
-- Thu ngân bán vé tại quầy và đăng xuất. Quản trị viên xem báo cáo kinh doanh theo kỳ, kể cả doanh thu từ hóa đơn cũ.
-- Quản lý ca, làm thay, lịch tuần mẫu và quyết toán lương. Không xóa nhân viên còn tham chiếu ca/lịch mẫu/hóa đơn hoặc ca được hóa đơn mới tham chiếu.
-- Lịch tuần mẫu lưu phân công thường lệ theo thứ và khung giờ. Quản trị viên xếp ca thực tế theo từng ngày sau khi xác nhận nhân viên có thể làm việc.
+| Tệp | Nội dung |
+| --- | --- |
+| `phim.txt` | Danh mục phim, thời lượng và đợt chiếu |
+| `suatchieu.txt` | Ngày giờ, phòng và trạng thái ghế cho từng suất |
+| `hoadon.txt` | Mỗi dòng lưu một vé. Các vé cùng giao dịch dùng chung mã hóa đơn. |
+| `nguoidung.txt` | Tài khoản đăng nhập và thông tin nhân viên |
+| `catruc.txt` | Ca thực tế, doanh thu ca và trạng thái trả lương |
+| `catruc_mau.txt` | Phân công thường lệ theo thứ và khung giờ |
 
-## Kiểm tra dữ liệu khi khởi động
+Một lượt bán vé cập nhật cả sơ đồ ghế lẫn hóa đơn. Trước khi thay hai tệp, chương trình sao lưu dữ liệu và ghi nhật ký giao dịch. Nếu ứng dụng bị đóng giữa chừng, lần mở sau sẽ dùng nhật ký để khôi phục hai tệp về trước lượt bán dang dở. Nếu dữ liệu hiện tại hoặc tương lai có sai lệch ảnh hưởng đến bán vé, chương trình khóa bán và hiển thị thông tin để đối chiếu.
 
-Khởi động ứng dụng sẽ cảnh báo dữ liệu lệch. Sai lệch ngày hiện tại/tương lai khóa bán vé; sai lệch chỉ thuộc lịch sử được giữ để tra cứu. Không tự sửa hóa đơn nhằm làm mất cảnh báo.
+<details>
+<summary>Quy tắc nhập liệu và tương thích với dữ liệu cũ</summary>
 
-## Lưu trữ và khôi phục
+- Ngày chiếu chấp nhận `YYYY-MM-DD` và `DD/MM/YYYY`. Thời gian chiếu tính cả ngày đầu. Tệp phim cũ giữ nguyên ngày kết thúc đã lưu.
+- Khi thêm phim hoặc đổi trạng thái, chương trình giới hạn 5 phim đang chiếu và 5 phim sắp chiếu. Nếu việc chuyển ngày làm vượt giới hạn, quản trị viên nhận được cảnh báo. Khi sửa phim, thời lượng được giữ cố định nếu còn suất tương lai và ngày kết thúc phải bao phủ các suất đã xếp.
+- Hóa đơn cũ có 11 cột. Hóa đơn mới có 14 cột, bổ sung mã nhân viên, mã ca và giờ lập. Trường mã ca có thể trống khi bán ngoài ca.
+- Doanh thu ca gồm doanh thu cũ và tổng hóa đơn có mã ca. Chương trình đọc được tệp ca cũ có 7–9 cột. Với bản ghi 10 cột, cột 8 lưu tổng doanh thu ca, cột 10 lưu riêng phần doanh thu cũ đã xác nhận. Nếu chưa xác định được phần này, chương trình giữ số đã lưu và báo mã ca cần đối chiếu.
+- Nhật ký `.blocked` đánh dấu lượt bán đang xử lý. Sau khi ghi xong cả lịch và hóa đơn, chương trình đổi nhật ký sang `.done`. Nếu bản sao hỏng hoặc nhật ký cũ không thể khôi phục tự động, hãy giữ nhật ký, sao lưu hiện trạng và đối chiếu hai tệp trước khi tiếp tục bán. Nếu vé đã lưu nhưng cập nhật ca thất bại, hãy đối soát ca sau khi mở lại ứng dụng để tránh bán lặp.
 
-File UTF-8 trong `dulieu`, phân tách trường bằng `|`:
-
-| File | Nội dung |
-|---|---|
-| `phim.txt` | Phim; bản mới thêm cột `days-v2` nhận diện cách tính ngày |
-| `suatchieu.txt` | Suất, phòng, trạng thái ghế (`0`: trống, `1`: đã đặt) |
-| `hoadon.txt` | Mỗi dòng một vé; 11 cột cũ hoặc 14 cột mới, thêm mã nhân viên, mã ca, giờ lập |
-| `nguoidung.txt` | Tài khoản và nhân viên |
-| `catruc.txt` | Ca, doanh thu, trạng thái lương |
-| `catruc_mau.txt` | Lịch mẫu theo thứ |
-
-Trước khi chỉnh dữ liệu/nâng phiên bản, đóng ứng dụng và sao lưu cả `dulieu`. Không dùng EXE cũ để ghi lại dữ liệu đã chuyển định dạng mới.
-
-Mỗi lượt bán vé chuẩn bị cả hai tệp mới, sao lưu lịch và hóa đơn hiện có rồi ghi nhật ký `.blocked` trước khi thay tệp lịch. Chương trình yêu cầu Windows đẩy dữ liệu xuống thiết bị lưu trữ trước khi công bố từng bước. Sau khi thay cả lịch và hóa đơn, chương trình đổi tên nhật ký thành `.done` rồi mới xác nhận bán thành công. Nếu tiến trình dừng khi nhật ký còn mở, lần khởi động sau kiểm tra các bản sao và tự đưa cả lịch lẫn hóa đơn về trước lượt bán. Có thể thực hiện lại bước này nếu việc khôi phục cũng bị ngắt. Giao dịch đã xác nhận được giữ lại.
-
-Nếu nhật ký thuộc phiên bản cũ, bản sao bị hỏng hoặc tệp không thể phục hồi, chương trình khóa ghi. Khi đó, sao lưu hiện trạng và đối chiếu lịch, hóa đơn cùng các bản sao trước khi mở bán. Giữ nguyên nhật ký để có thể thử khôi phục lại.
-
-Khi nạp lịch, ứng dụng kiểm tra mã phim và thời gian sử dụng phòng của các suất sắp chiếu, kể cả suất kéo qua nửa đêm. Nếu phát hiện thiếu phim hoặc chồng giờ, ứng dụng báo mã suất và khóa bán vé cho đến khi lịch hợp lệ được nạp lại.
-
-Doanh thu ca gồm phần đã ghi nhận từ hóa đơn cũ và tổng hóa đơn có mã ca. Cột 10 tùy chọn của `catruc.txt` lưu riêng phần doanh thu cũ để đối soát lại sau khi mở ứng dụng. Bản mới vẫn đọc tệp ca 7–9 cột.
-
-Nếu một ca chưa có cột 10 và số tiền đã lưu trùng với một tổng mà bản cũ có thể đã ghi từ hóa đơn có mã ca, ứng dụng giữ số tiền hiện có và báo mã ca cần đối chiếu. Khi khôi phục từ chứng từ hoặc bản sao lưu, cột 8 là tổng doanh thu ca và cột 10 là riêng phần doanh thu cũ đã xác nhận. Ví dụ, với 100.000 đồng từ chứng từ cũ, 80.000 đồng từ hóa đơn có mã ca và lương chưa thanh toán, ba cột cuối là `180000|0|100000`. Nếu vé đã lưu nhưng cập nhật ca thất bại, đối soát lại ca sau khi mở ứng dụng và tránh thực hiện lại giao dịch bán vé.
-
-## Cấu trúc và GitHub
-
-```text
-include/
-  cautruc/     # Danh sách liên kết, ma trận
-  models/      # Phim, suất, ghế, vé, hóa đơn, người dùng, ca
-  dichvu/      # Nghiệp vụ
-  luutru/      # Đọc dữ liệu, ghi file an toàn
-  giaodien/    # Windows Console
-  tienich/     # Ngày và thời gian
-source/main.cpp
-docs/          # Ghi chú sửa lỗi
-dulieu/        # Dữ liệu demo
-```
-
-Lấy nội dung thư mục này làm gốc repository GitHub. Giữ mã nguồn và dữ liệu demo; `.gitignore` loại EXE, build, file tạm và bản sao lưu. Người tải về build lại EXE bằng lệnh đầu README.
+</details>
