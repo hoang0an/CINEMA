@@ -1,11 +1,11 @@
-260001|Dune: Hành Tinh Cát 2|Khoa học viễn tưởng|Denis Villeneuve|166|1|2026-10-20|20
-260002|Mai|Tâm lý, Tình cảm|Trấn Thành|120|1|2026-10-22|38
-260003|Lật Mặt 7: Một Điều Ước|Gia đình, Tâm lý|Lý Hải|138|1|2026-10-24|48
-260004|Nhà Bà Nữ|Gia đình, Hài kịch|Trấn Thành|102|2|2026-11-08|37
-260005|Bố Già|Gia đình, Tâm lý|Trấn Thành, Vũ Ngọc Đãng|128|2|2026-11-10|22
-260006|Đất Rừng Phương Nam|Phiêu lưu, Lịch sử|Nguyễn Quang Dũng|134|1|2026-10-26|50
+260001|Dune: Hành Tinh Cát 2|Khoa học viễn tưởng|Denis Villeneuve|166|0|2026-10-20|21|days-v2
+260002|Mai|Tâm lý, Tình cảm|Trấn Thành|120|0|2026-10-22|37|days-v2
+260003|Lật Mặt 7: Một Điều Ước|Gia đình, Tâm lý|Lý Hải|138|1|2026-10-24|55|days-v2
+260004|Nhà Bà Nữ|Gia đình, Hài kịch|Trấn Thành|102|1|2026-11-08|47|days-v2
+260005|Bố Già|Gia đình, Tâm lý|Trấn Thành, Vũ Ngọc Đãng|128|1|2026-11-10|41|days-v2
+260006|Đất Rừng Phương Nam|Phiêu lưu, Lịch sử|Nguyễn Quang Dũng|134|1|2026-10-26|49|days-v2
 260007|Mắt Biếc|Lãng mạn, Tâm lý|Victor Vũ|117|0|2026-08-01|30
-260008|Tiệc Trăng Máu|Hài hước, Kịch tính|Nguyễn Quang Dũng|118|1|2026-10-27|50
+260008|Tiệc Trăng Máu|Hài hước, Kịch tính|Nguyễn Quang Dũng|118|1|2026-10-27|45|days-v2
 260009|Em Chưa 18|Hài hước, Lãng mạn|Lê Thanh Sơn|95|0|2026-08-01|30
 260010|Hai Phượng|Hành động, Võ thuật|Lê Văn Kiệt|98|0|2026-08-01|30
 260011|Cua Lại Vợ Bầu|Hài hước, Tình cảm|Nhất Trung|100|0|2026-08-01|30
@@ -28,25 +28,25 @@
 260028|Ma Da|Kinh dị, Truyền thuyết|Nguyễn Hữu Hoàng|98|0|2026-08-01|30
 260029|Cám|Kinh dị, Cổ tích kỳ bí|Trần Hữu Tấn|122|0|2026-11-01|30
 260030|Làm Giàu Với Ma|Hài hước, Tâm linh|Trung Lùn|112|0|2026-11-02|30
-260031|Đêm Tối Rực Rỡ!|Tâm lý, Giật gân|Aaron Toronto|103|2|2026-11-11|19
-260032|Tro Tàn Rực Rỡ|Tâm lý, Chính kịch|Bùi Thạc Chuyên|116|2|2026-11-12|34
+260031|Đêm Tối Rực Rỡ!|Tâm lý, Giật gân|Aaron Toronto|103|0|2026-11-11|17|days-v2
+260032|Tro Tàn Rực Rỡ|Tâm lý, Chính kịch|Bùi Thạc Chuyên|116|0|2026-11-12|15|days-v2
 260033|Song Lang|Tâm lý, Nghệ thuật cải lương|Leon Quang Lê|101|0|2026-08-01|30
 260034|Ròm|Tội phạm, Xã hội|Trần Thanh Huy|79|0|2026-08-01|30
 260035|Thưa Mẹ Con Đi|Tâm lý, Gia đình|Trịnh Đình Lê Minh|106|0|2026-08-01|30
-260036|Ngày Xưa Có Một Chuyện Tình|Lãng mạn, Hoài niệm|Trịnh Đình Lê Minh|135|2|2026-11-25|26
+260036|Ngày Xưa Có Một Chuyện Tình|Lãng mạn, Hoài niệm|Trịnh Đình Lê Minh|135|0|2026-11-08|20|days-v2
 260037|Em Và Trịnh|Tiểu sử, Âm nhạc|Phan Gia Nhật Linh|136|0|2026-08-01|30
 260038|Bẫy Ngọt Ngào|Tâm lý, Tình cảm|Đinh Hà Uyên Thư|90|0|2026-08-01|30
 260039|Con Nhót Mót Chồng|Hài hước, Gia đình|Vũ Ngọc Đãng|112|0|2026-08-01|30
 260040|Chị Chị Em Em 2|Tâm lý, Cổ trang|Vũ Ngọc Đãng|115|0|2026-08-01|30
 260041|Oppenheimer|Tiểu sử, Lịch sử, Kịch tính|Christopher Nolan|180|0|2026-08-01|30
-260042|Inception: Kẻ Trộm Giấc Mơ|Khoa học viễn tưởng, Hành động|Christopher Nolan|148|0|2026-08-01|30
+260042|Inception: Kẻ Trộm Giấc Mơ|Khoa học viễn tưởng, Hành động|Christopher Nolan|148|2|2026-12-14|28|days-v2
 260043|Interstellar: Hố Đen Tử Thần|Khoa học viễn tưởng, Phiêu lưu|Christopher Nolan|169|0|2026-08-01|30
 260044|The Dark Knight: Kỵ Sĩ Bóng Đêm|Hành động, Tội phạm|Christopher Nolan|152|0|2026-08-01|30
 260045|The Dark Knight Rises|Hành động, Giật gân|Christopher Nolan|165|0|2026-08-01|30
 260046|Tenet: Nghịch Đảo Thời Gian|Hành động, Khoa học viễn tưởng|Christopher Nolan|150|0|2026-08-01|30
 260047|The Prestige: Ảo Thuật Gia Đấu Trí|Bí ẩn, Kịch tính|Christopher Nolan|130|0|2026-08-01|30
 260048|Avatar: Thế Thân|Khoa học viễn tưởng, Phiêu lưu|James Cameron|162|0|2026-08-01|30
-260049|Avatar: Dòng Chảy Của Nước|Khoa học viễn tưởng, Hành động|James Cameron|192|0|2026-08-01|30
+260049|Avatar: Dòng Chảy Của Nước|Khoa học viễn tưởng, Hành động|James Cameron|192|2|2026-12-25|31|days-v2
 260050|Titanic: Con Tàu Định Mệnh|Lãng mạn, Thảm họa|James Cameron|195|0|2026-08-01|30
 260051|The Matrix: Ma Trận|Khoa học viễn tưởng, Võ thuật|Lana Wachowski|136|0|2026-08-01|30
 260052|Blade Runner 2049|Khoa học viễn tưởng, Trinh thá|Denis Villeneuve|164|0|2026-08-01|30
@@ -82,9 +82,9 @@
 260082|The Medium: Âm Hồn Nhập Xác|Kinh dị giả tài liệu|Banjong Pisanthanakun|130|0|2026-08-01|30
 260083|Incantation: Chú Nguyền|Kinh dị, Found footage|Kevin Ko|110|0|2026-08-01|30
 260084|Pee Mak: Tình Người Duyên Ma|Kinh dị, Hài hước, Tình cảm|Banjong Pisanthanakun|115|0|2026-08-01|30
-260085|Train to Busan: Chuyến Tàu Sinh Tử|Hành động, Thây ma|Yeon Sang-ho|118|0|2026-08-01|30
-260086|Kung Fu Panda 4|Hoạt hình, Võ thuật, Hài hước|Mike Mitchell|94|0|2026-08-01|30
-260087|Inside Out 2: Những Mảnh Ghép Cảm Xúc|Hoạt hình, Gia đình|Kelsey Mann|96|0|2026-08-01|30
+260085|Train to Busan: Chuyến Tàu Sinh Tử|Hành động, Thây ma|Yeon Sang-ho|118|2|2026-12-21|25|days-v2
+260086|Kung Fu Panda 4|Hoạt hình, Võ thuật, Hài hước|Mike Mitchell|94|2|2026-12-11|28|days-v2
+260087|Inside Out 2: Những Mảnh Ghép Cảm Xúc|Hoạt hình, Gia đình|Kelsey Mann|96|2|2026-12-18|31|days-v2
 260088|Coco: Vùng Đất Linh Hồn|Hoạt hình, Âm nhạc, Gia đình|Lee Unkrich|105|0|2026-08-01|30
 260089|Spider-Man: Vũ Trụ Mới|Hoạt hình, Siêu anh hùng|Bob Persichetti|117|0|2026-08-01|30
 260090|Spider-Man: Du Hành Vũ Trụ Nhện|Hoạt hình, Hành động|Joaquim Dos Santos|140|0|2026-08-01|30
