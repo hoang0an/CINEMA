@@ -41,29 +41,11 @@ Dữ liệu nhân viên là giả. Mật khẩu lưu văn bản cho demo offline
 - Quota khi thêm/đổi trạng thái: 5 phim đang chiếu và 5 phim sắp chiếu. Nếu chuyển ngày làm vượt quota thì cảnh báo, không tự ngừng phim.
 - Tự bổ sung lịch cho 5 phòng trong 7 ngày, gồm hôm nay; giữ suất đã có và kiểm tra chồng thời lượng. VIP có suất chiếu sớm. Phim có thể chưa có suất nếu lịch kín.
 - Bán nhiều vé trong một hóa đơn; chặn ghế trùng/đã bán và suất đã bắt đầu. Hóa đơn mới lưu mã nhân viên, mã ca nếu có ca đang làm và giờ lập. Bán ngoài ca vẫn ghi doanh số ngày, không tự gán vào ca khác.
-- Báo cáo thu ngân là **doanh số hôm nay theo mã nhân viên**, chỉ đọc dữ liệu. Hóa đơn cũ thiếu mã nhân viên vẫn nằm trong báo cáo tổng/kỳ; không được đoán vào báo cáo cá nhân.
+- Thu ngân bán vé tại quầy và đăng xuất. Quản trị viên xem báo cáo kinh doanh theo kỳ, kể cả doanh thu từ hóa đơn cũ.
 - Quản lý ca, làm thay, lịch tuần mẫu và quyết toán lương. Không xóa nhân viên còn tham chiếu ca/lịch mẫu/hóa đơn hoặc ca được hóa đơn mới tham chiếu.
-- Sửa lịch mẫu đồng bộ đúng ca tương ứng tuần sau, giữ người làm thay đã có. Xung đột hoặc lỗi lưu được báo rõ, không thông báo thành công vô điều kiện.
+- Lịch tuần mẫu lưu phân công thường lệ theo thứ và khung giờ. Quản trị viên xếp ca thực tế theo từng ngày sau khi xác nhận nhân viên có thể làm việc.
 
-## Kiểm thử
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\tests\run.ps1
-```
-
-Runner build C++ rồi chạy test trong thư mục tạm riêng; không sửa `dulieu` demo, không tải thêm test framework. Test bao phủ doanh số, ngày chiếu, dữ liệu cũ, giá vé sai, lỗi lưu và khôi phục bộ nhớ, lịch mẫu, ghế trùng, giao dịch thất bại và khóa ghi. Đây là kiểm thử nghiệp vụ, không thay thế nghiệm thu toàn bộ giao diện.
-
-## Đối soát dữ liệu
-
-```powershell
-New-Item -ItemType Directory -Force build | Out-Null
-g++ -std=c++17 -Wall -Wextra -Wpedantic -static -I include tools/check_data.cpp -o build/check_data.exe
-if ($LASTEXITCODE -eq 0) { .\build\check_data.exe }
-```
-
-Công cụ chỉ đọc, liệt kê sai lệch hóa đơn/lịch/ghế và khác biệt tên phim. Mã thoát `1`: không đọc được đầy đủ; `0`: đã kiểm tra xong, **không có nghĩa mọi dòng đều khớp**. Xem cảnh báo được in ra.
-
-Dữ liệu demo có ngày cố định trong năm 2026; trạng thái và lịch thay đổi theo ngày máy. Ngày 12/11/2026 đã đối soát đủ 31 vé: khôi phục lịch và ghế theo hóa đơn, giữ nguyên nội dung hóa đơn và doanh thu. Công cụ đối soát báo **0 vé lệch lịch/ghế, 0 vé khác tên phim**. Xem [ghi chú sửa lỗi](docs/SUA_LOI_20261112.md).
+## Kiểm tra dữ liệu khi khởi động
 
 Khởi động ứng dụng sẽ cảnh báo dữ liệu lệch. Sai lệch ngày hiện tại/tương lai khóa bán vé; sai lệch chỉ thuộc lịch sử được giữ để tra cứu. Không tự sửa hóa đơn nhằm làm mất cảnh báo.
 
@@ -82,9 +64,15 @@ File UTF-8 trong `dulieu`, phân tách trường bằng `|`:
 
 Trước khi chỉnh dữ liệu/nâng phiên bản, đóng ứng dụng và sao lưu cả `dulieu`. Không dùng EXE cũ để ghi lại dữ liệu đã chuyển định dạng mới.
 
-Ghi một file dùng `.writing` rồi thay file đích sau khi ghi thành công. Giao dịch vé dùng `.tmp`, `.bak`, `.blocked` cho lịch và hóa đơn. Nếu có `.blocked`, dừng bán, sao lưu hiện trạng, đối chiếu cả hai file với `.bak`; không xóa marker để tiếp tục bán khi chưa xác nhận dữ liệu nhất quán. Không cam kết giao dịch nguyên tử qua mất điện/crash giữa hai lần thay file.
+Mỗi lượt bán vé chuẩn bị cả hai tệp mới, sao lưu lịch và hóa đơn hiện có rồi ghi nhật ký `.blocked` trước khi thay tệp lịch. Chương trình yêu cầu Windows đẩy dữ liệu xuống thiết bị lưu trữ trước khi công bố từng bước. Sau khi thay cả lịch và hóa đơn, chương trình đổi tên nhật ký thành `.done` rồi mới xác nhận bán thành công. Nếu tiến trình dừng khi nhật ký còn mở, lần khởi động sau kiểm tra các bản sao và tự đưa cả lịch lẫn hóa đơn về trước lượt bán. Có thể thực hiện lại bước này nếu việc khôi phục cũng bị ngắt. Giao dịch đã xác nhận được giữ lại.
 
-Doanh thu ca đối soát từ hóa đơn mới có mã ca. Nếu vé đã lưu nhưng cập nhật ca thất bại, ứng dụng báo và đối soát lại khi mở; không thực hiện lại giao dịch bán vé đó.
+Nếu nhật ký thuộc phiên bản cũ, bản sao bị hỏng hoặc tệp không thể phục hồi, chương trình khóa ghi. Khi đó, sao lưu hiện trạng và đối chiếu lịch, hóa đơn cùng các bản sao trước khi mở bán. Giữ nguyên nhật ký để có thể thử khôi phục lại.
+
+Khi nạp lịch, ứng dụng kiểm tra mã phim và thời gian sử dụng phòng của các suất sắp chiếu, kể cả suất kéo qua nửa đêm. Nếu phát hiện thiếu phim hoặc chồng giờ, ứng dụng báo mã suất và khóa bán vé cho đến khi lịch hợp lệ được nạp lại.
+
+Doanh thu ca gồm phần đã ghi nhận từ hóa đơn cũ và tổng hóa đơn có mã ca. Cột 10 tùy chọn của `catruc.txt` lưu riêng phần doanh thu cũ để đối soát lại sau khi mở ứng dụng. Bản mới vẫn đọc tệp ca 7–9 cột.
+
+Nếu một ca chưa có cột 10 và số tiền đã lưu trùng với một tổng mà bản cũ có thể đã ghi từ hóa đơn có mã ca, ứng dụng giữ số tiền hiện có và báo mã ca cần đối chiếu. Khi khôi phục từ chứng từ hoặc bản sao lưu, cột 8 là tổng doanh thu ca và cột 10 là riêng phần doanh thu cũ đã xác nhận. Ví dụ, với 100.000 đồng từ chứng từ cũ, 80.000 đồng từ hóa đơn có mã ca và lương chưa thanh toán, ba cột cuối là `180000|0|100000`. Nếu vé đã lưu nhưng cập nhật ca thất bại, đối soát lại ca sau khi mở ứng dụng và tránh thực hiện lại giao dịch bán vé.
 
 ## Cấu trúc và GitHub
 
@@ -97,10 +85,8 @@ include/
   giaodien/    # Windows Console
   tienich/     # Ngày và thời gian
 source/main.cpp
-tests/         # Test C++ và runner PowerShell
-tools/         # Đối soát chỉ đọc
 docs/          # Ghi chú sửa lỗi
 dulieu/        # Dữ liệu demo
 ```
 
-Lấy nội dung thư mục này làm gốc repository GitHub. Giữ source, test, công cụ và dữ liệu demo; `.gitignore` loại EXE, build, file tạm và bản sao lưu. Người tải về build lại EXE bằng lệnh đầu README.
+Lấy nội dung thư mục này làm gốc repository GitHub. Giữ mã nguồn và dữ liệu demo; `.gitignore` loại EXE, build, file tạm và bản sao lưu. Người tải về build lại EXE bằng lệnh đầu README.

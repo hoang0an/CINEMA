@@ -36,19 +36,19 @@ public:
     }
   }
 
-  // Rule of Three: Copy Assignment Operator
+  // Rule of Three: Copy Assignment Operator (Strong Exception Guarantee)
   SuatChieu &operator=(const SuatChieu &other) {
     if (this != &other) {
+      PhongChieu *phongMoi = (other.phongChieu != nullptr)
+                                 ? new PhongChieu(*(other.phongChieu))
+                                 : nullptr;
       delete phongChieu;
+      phongChieu = phongMoi;
       maSuatChieu = other.maSuatChieu;
       maPhim = other.maPhim;
       tenPhim = other.tenPhim;
       ngayChieu = other.ngayChieu;
       gioChieu = other.gioChieu;
-      phongChieu = nullptr;
-      if (other.phongChieu != nullptr) {
-        phongChieu = new PhongChieu(*(other.phongChieu));
-      }
     }
     return *this;
   }

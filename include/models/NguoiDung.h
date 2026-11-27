@@ -1,6 +1,8 @@
 #ifndef NGUOIDUNG_H
 #define NGUOIDUNG_H
 
+#include "../tienich/BamMatKhau.h"
+#include <cctype>
 #include <iostream>
 #include <string>
 
@@ -37,16 +39,17 @@ public:
 
   std::string layDiaChi() const { return diaChi; }
 
-  void capNhatThongTin(const std::string &c, const std::string &sdt, const std::string &dc) {
-    if (!c.empty()) cccd = c;
-    if (!sdt.empty()) soDienThoai = sdt;
-    if (!dc.empty()) diaChi = dc;
-  }
-
   void doiMatKhau(const std::string &mkMoi) { matKhau = mkMoi; }
 
-  bool kiemTraDangNhap(std::string tk, std::string mk) const {
-    return (taiKhoan == tk && matKhau == mk);
+  bool kiemTraDangNhap(const std::string &tk, const std::string &mk) const {
+    if (taiKhoan.size() != tk.size()) return false;
+    for (size_t i = 0; i < taiKhoan.size(); ++i) {
+      if (std::tolower(static_cast<unsigned char>(taiKhoan[i])) !=
+          std::tolower(static_cast<unsigned char>(tk[i]))) {
+        return false;
+      }
+    }
+    return BamMatKhau::kiemTraMatKhau(mk, matKhau);
   }
 
   virtual std::string layVaiTro() const = 0;

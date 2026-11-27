@@ -7,6 +7,7 @@
 #include "../models/NguoiDung.h"
 #include "../tienich/TienIchNgay.h"
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <fstream>
 #include <iostream>
@@ -25,20 +26,27 @@ public:
   DichVuCaTruc() : duongDanFile("dulieu/catruc.txt") {}
 
   double layDonGiaCa() const { return DON_GIA_CA_MAC_DINH; }
+  bool duLieuCoHopLe() const { return duLieuHopLe; }
   const std::vector<CaTruc>& layDanhSachCa() const { return dsCaTruc; }
 
-  bool docDanhSach(const std::string &duongDan) {
+  bool docDanhSach(const std::string &duongDan,
+                   const std::vector<std::string> &dsMaNV = {},
+                   bool batBuocKiemTraNV = false) {
     duongDanFile = duongDan;
     const auto truoc = dsCaTruc;
     dsCaTruc.clear();
     duLieuHopLe = false;
-    std::ifstream file(duongDan);
+    std::ifstream file(duongDanTuUtf8(duongDan));
     if (!file.is_open()) {
-      dsCaTruc = truoc; return false;
+      dsCaTruc = truoc;
+      return false;
     }
 
+    const std::string ngayHienTai = TienIchNgay::layNgayHienTaiISO();
     std::string dong;
+    int dongSo = 0;
     while (std::getline(file, dong)) {
+      ++dongSo;
       if (!dong.empty() && dong.back() == '\r') {
         dong.pop_back();
       }
@@ -50,71 +58,123 @@ public:
       while (std::getline(ss, token, '|')) {
         tokens.push_back(token);
       }
-      if (tokens.size() < 7 || tokens.size() > 9) { dsCaTruc = truoc; return false; }
+      if (dong.back() == '|') tokens.push_back("");
 
-      std::string maCa = tokens[0];
-      std::string ngay = tokens[1];
-      std::string tenCa = tokens[2];
-      std::string gioBD = tokens[3];
-      std::string gioKT = tokens[4];
-      std::string nvPhanCong = tokens[5];
-      std::string nvThucTe = tokens[6];
-      double doanhThu = 0; int ttLuong = 0;
+      auto thatBai = [&](const std::string &lyDo, const std::string &id = "") -> bool {
+        std::cerr << lyDo << " at line " << dongSo;
+        if (!id.empty()) std::cerr << " (" << id << ")";
+        std::cerr << "\n";
+        dsCaTruc = truoc;
+        return false;
+      };
+
+      if (tokens.size() < 7 || tokens.size() > 10) {
+        return thatBai("Invalid shift columns");
+      }
+      for (const auto &tok : tokens) {
+        if (QuanLyFile::coKyTuDieuKhien(tok)) {
+          return thatBai("Invalid control character in shift");
+        }
+      }
+
+      std::string maCa = QuanLyFile::trim(tokens[0]);
+      std::string ngay = QuanLyFile::trim(tokens[1]);
+      std::string tenCa = QuanLyFile::trim(tokens[2]);
+      std::string gioBD = QuanLyFile::trim(tokens[3]);
+      std::string gioKT = QuanLyFile::trim(tokens[4]);
+      std::string nvPhanCong = QuanLyFile::trim(tokens[5]);
+      std::string nvThucTe = QuanLyFile::trim(tokens[6]);
+      double doanhThu = 0.0;
+      std::optional<double> doanhThuCu;
+      int ttLuong = 0;
+
+      if (maCa.empty() || ngay.empty() || tenCa.empty() ||
+          gioBD.empty() || gioKT.empty() ||
+          nvPhanCong.empty() || nvThucTe.empty() ||
+          nvPhanCong == "TRONG" || nvThucTe == "TRONG") {
+        return thatBai("Invalid empty shift field", maCa);
+      }
+
       try {
-        size_t n = 0;
-        if (tokens.size() > 7) { doanhThu = std::stod(tokens[7], &n); if (n != tokens[7].size()) throw 0; }
-        if (tokens.size() > 8) { ttLuong = std::stoi(tokens[8], &n); if (n != tokens[8].size()) throw 0; }
-        if (!TienIchNgay::kiemTraDinhDangGio(gioBD) || !TienIchNgay::kiemTraDinhDangGio(gioKT) || gioBD >= gioKT) throw 0;
+        if (tokens.size() > 7) {
+          if (!QuanLyFile::phanTichSoThucKhongAm(tokens[7], doanhThu)) throw 0;
+        }
+        if (tokens.size() > 8) {
+          if (!TienIchNgay::phanTichSoNguyenKhongAm(tokens[8], ttLuong)) throw 0;
+        }
+        if (tokens.size() == 10) {
+          double cu = 0;
+          if (!QuanLyFile::phanTichSoThucKhongAm(tokens[9], cu) || cu > doanhThu) throw 0;
+          doanhThuCu = cu;
+        }
+        if (!TienIchNgay::kiemTraDinhDangGio(gioBD) ||
+            !TienIchNgay::kiemTraDinhDangGio(gioKT) || gioBD >= gioKT) {
+          throw 0;
+        }
         std::tm t{};
-        if (!std::isfinite(doanhThu) || doanhThu < 0 || ttLuong < 0 || ttLuong > 1 || !TienIchNgay::phanTichISO(ngay,t)) throw 0;
-        if (maCa.empty() || layCaTheoMa(maCa)) throw 0;
-      } catch (...) { std::cerr << "Invalid shift: " << maCa << "\n"; dsCaTruc = truoc; return false; }
+        if (!std::isfinite(doanhThu) || doanhThu < 0 ||
+            ttLuong < 0 || ttLuong > 1 || !TienIchNgay::phanTichISO(ngay, t)) {
+          throw 0;
+        }
+        if (layCaTheoMa(maCa) != nullptr) throw 0;
+      } catch (...) {
+        return thatBai("Invalid shift", maCa);
+      }
 
-      // Chuẩn hóa và bảo vệ tài chính: Ca trực trong tương lai chưa diễn ra nên không thể thanh toán trước
-      std::string ngayHienTai = TienIchNgay::layNgayHienTaiISO();
+      if (kiemTraXungDotCa(ngay, gioBD, gioKT, nvThucTe) ||
+          kiemTraXungDotKhungGio(ngay, gioBD, gioKT)) {
+        return thatBai("Overlapping shift", maCa);
+      }
+
+      if (batBuocKiemTraNV || !dsMaNV.empty()) {
+        const bool okPC = std::find(dsMaNV.begin(), dsMaNV.end(), nvPhanCong) != dsMaNV.end();
+        const bool okTT = std::find(dsMaNV.begin(), dsMaNV.end(), nvThucTe) != dsMaNV.end();
+        if (!okPC || !okTT) {
+          return thatBai("Unknown employee in shift", maCa);
+        }
+      }
+
       if (ngay > ngayHienTai && ttLuong != 0) {
         ttLuong = 0;
       }
 
-      dsCaTruc.emplace_back(maCa, ngay, tenCa, gioBD, gioKT, nvPhanCong, nvThucTe, doanhThu, ttLuong);
+      dsCaTruc.emplace_back(maCa, ngay, tenCa, gioBD, gioKT, nvPhanCong, nvThucTe, doanhThu, ttLuong, doanhThuCu);
     }
+    const bool streamBad = file.bad();
     file.close();
-    if (file.bad()) { dsCaTruc = truoc; return false; }
+    if (streamBad || file.bad()) {
+      dsCaTruc = truoc;
+      return false;
+    }
     duLieuHopLe = true;
     return true;
-  }
-
-  // Vệ sinh trạng thái tài chính của các ca tương lai (đảm bảo không ca tương lai nào bị đánh dấu đã thanh toán)
-  int veSinhTrangThaiCaTuongLai() {
-    const auto truoc = dsCaTruc;
-    std::string ngayHienTai = TienIchNgay::layNgayHienTaiISO();
-    int dem = 0;
-    for (auto &ca : dsCaTruc) {
-      if (ca.layNgay() > ngayHienTai && ca.layTrangThaiLuong() != 0) {
-        ca.datTrangThaiLuong(0);
-        dem++;
-      }
-    }
-    if (dem > 0) {
-      if (!ghiDanhSach(duongDanFile)) { dsCaTruc = truoc; return -1; }
-    }
-    return dem;
   }
 
   bool ghiDanhSach(const std::string &duongDan) const {
     if (!duLieuHopLe) return false;
     return ghiFileAnToan(duongDan, [&](std::ostream &file) {
 
+    auto ghiTien = [&](double tien) {
+      char buffer[384];
+      const auto kq = std::to_chars(buffer, buffer + sizeof(buffer), tien, std::chars_format::fixed);
+      if (kq.ec == std::errc{}) file.write(buffer, kq.ptr - buffer);
+      else file.setstate(std::ios::failbit);
+    };
     for (const auto &ca : dsCaTruc) {
-      file << QuanLyFile::khuKyTuPhanCach(ca.layMaCa()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(ca.layNgay()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(ca.layTenCa()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(ca.layGioBatDau()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(ca.layGioKetThuc()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(ca.layMaNVPhanCong()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(ca.layMaNVThucTe()) << "|"
-           << (long long)ca.layDoanhThu() << "|"
-           << ca.layTrangThaiLuong() << "\n";
+      file << QuanLyFile::lamSachTruongGhi(ca.layMaCa()) << "|"
+           << QuanLyFile::lamSachTruongGhi(ca.layNgay()) << "|"
+           << QuanLyFile::lamSachTruongGhi(ca.layTenCa()) << "|"
+           << QuanLyFile::lamSachTruongGhi(ca.layGioBatDau()) << "|"
+           << QuanLyFile::lamSachTruongGhi(ca.layGioKetThuc()) << "|"
+           << QuanLyFile::lamSachTruongGhi(ca.layMaNVPhanCong()) << "|"
+           << QuanLyFile::lamSachTruongGhi(ca.layMaNVThucTe()) << "|";
+      ghiTien(ca.layDoanhThu());
+      file << "|" << ca.layTrangThaiLuong();
+      if (auto cu = ca.layDoanhThuCu()) {
+        file << "|";
+        ghiTien(*cu);
+      }
+      file << "\n";
     }
     });
   }
@@ -163,20 +223,25 @@ public:
   }
 
   // Đổi người trực thay (Thế ca) với kiểm tra an toàn:
-  // Mã kết quả: 0: Thành công, 1: Không tìm thấy ca, 2: Ca đã thanh toán lương, 3: Nhân viên bị trùng ca
+  // Mã kết quả: 0: Thành công, 1: Không tìm thấy ca, 2: Ca đã thanh toán lương, 3: Nhân viên bị trùng ca, 4: Mã NV không hợp lệ
   int doiNguoiLamThayChiTiet(const std::string &maCa, const std::string &maNVThucTe) {
+    if (!duLieuHopLe) return -1;
+    const std::string nvClean = QuanLyFile::trim(maNVThucTe);
+    if (nvClean.empty() || nvClean == "TRONG" ||
+        QuanLyFile::coKyTuDieuKhien(nvClean) || nvClean.find('|') != std::string::npos) {
+      return 4;
+    }
     const auto truoc = dsCaTruc;
     std::string ngayHienTai = TienIchNgay::layNgayHienTaiISO();
     for (auto &ca : dsCaTruc) {
       if (ca.layMaCa() == maCa) {
-        // Chỉ áp dụng khóa tài chính cho ca đã hoặc đang làm việc trong quá khứ/hôm nay
         if (ca.layNgay() <= ngayHienTai && ca.daThanhToan()) {
           return 2; // Ca đã thanh toán lương, cấm sửa đổi
         }
-        if (kiemTraXungDotCa(ca.layNgay(), ca.layGioBatDau(), ca.layGioKetThuc(), maNVThucTe, maCa)) {
+        if (kiemTraXungDotCa(ca.layNgay(), ca.layGioBatDau(), ca.layGioKetThuc(), nvClean, maCa)) {
           return 3; // Nhân viên làm thay đã có ca trùng giờ trong ngày
         }
-        ca.ganNguoiLamThay(maNVThucTe);
+        ca.ganNguoiLamThay(nvClean);
         if (!ghiDanhSach(duongDanFile)) { dsCaTruc = truoc; return -1; }
         return 0; // Thành công
       }
@@ -225,9 +290,10 @@ public:
   }
 
   bool doiSoatDoanhThu(const std::string &maCa, double tongTien) {
-    if (!std::isfinite(tongTien) || tongTien < 0) return false;
+    if (!duLieuHopLe || !std::isfinite(tongTien) || tongTien < 0) return false;
     for (auto &ca : dsCaTruc) if (ca.layMaCa() == maCa) {
       const auto cu = ca;
+      if (tongTien < ca.layDoanhThuCu().value_or(0) || tongTien > 1e12) return false;
       if (ca.layDoanhThu() == tongTien) return true;
       ca.capNhatDoanhThu(tongTien);
       if (ghiDanhSach(duongDanFile)) return true;
@@ -236,20 +302,92 @@ public:
     return false;
   }
 
-  // Tính lương cho một nhân viên cụ thể (mặc định chỉ tính đến ngày hiện tại)
+  // Cập nhật doanh thu nhiều ca trực trong một lần ghi nguyên tử (có rollback toàn bộ khi lỗi)
+  struct CapNhatDoanhThu {
+    std::string maCa;
+    double tong;
+    std::optional<double> phanCu;
+  };
+  bool doiSoatNhieuDoanhThu(const std::vector<CapNhatDoanhThu> &dsCapNhat) {
+    if (!duLieuHopLe) return false;
+    const auto truoc = dsCaTruc;
+    bool coThayDoi = false;
+    for (const auto &item : dsCapNhat) {
+      if (!std::isfinite(item.tong) || item.tong < 0 || item.tong > 1e12) {
+        dsCaTruc = truoc;
+        return false;
+      }
+      bool timThay = false;
+      for (auto &ca : dsCaTruc) {
+        if (ca.layMaCa() == item.maCa) {
+          timThay = true;
+          if (item.phanCu && ca.layDoanhThuCu() != item.phanCu) {
+            ca.ganDoanhThuCu(*item.phanCu);
+            coThayDoi = true;
+          }
+          if (ca.layDoanhThu() != item.tong) {
+            ca.capNhatDoanhThu(item.tong);
+            coThayDoi = true;
+          }
+          break;
+        }
+      }
+      if (!timThay) {
+        dsCaTruc = truoc;
+        return false;
+      }
+    }
+    if (!coThayDoi) return true;
+    if (!ghiDanhSach(duongDanFile)) {
+      dsCaTruc = truoc;
+      return false;
+    }
+    return true;
+  }
+
+  static void chuanHoaMocThoiGian(const std::string &ngayMoc, const std::string &gioMoc,
+                                  std::string &mocNgayOut, std::string &mocGioOut) {
+    const std::string homNay = TienIchNgay::layNgayHienTaiISO();
+    mocNgayOut = ngayMoc.empty() ? homNay : TienIchNgay::chuanHoaISO(ngayMoc);
+    if (!gioMoc.empty()) {
+      mocGioOut = gioMoc;
+    } else if (mocNgayOut == homNay) {
+      mocGioOut = TienIchNgay::layGioHienTai();
+    } else {
+      mocGioOut = "24:00";
+    }
+  }
+
+  static bool caDaKetThucDenMoc(const CaTruc &ca, const std::string &mocNgay,
+                                const std::string &mocGio) {
+    std::string ngayKT = ca.layNgay();
+    const int bd = TienIchNgay::chuyenGioThanhPhut(ca.layGioBatDau());
+    const int kt = TienIchNgay::chuyenGioThanhPhut(ca.layGioKetThuc());
+    if (bd >= 0 && kt >= 0 && kt < bd) {
+      ngayKT = TienIchNgay::congNgay(ngayKT, 1);
+    }
+    if (ngayKT < mocNgay) return true;
+    if (ngayKT > mocNgay) return false;
+    if (mocGio == "24:00") return true;
+    const int moc = TienIchNgay::chuyenGioThanhPhut(mocGio);
+    if (kt < 0 || moc < 0) return false;
+    return kt <= moc;
+  }
+
+  // Tính lương cho một nhân viên cụ thể (chỉ tính các ca đã kết thúc đến ngày/giờ mốc)
   void tinhLuongNhanVien(const std::string &maNV,
                          int &soCaChuaTra, double &tienLuongChuaTra,
                          int &soCaDaTra, double &tienLuongDaTra,
-                         const std::string &ngayMoc = "") const {
-    std::string moc = ngayMoc.empty() ? TienIchNgay::layNgayHienTaiISO() : ngayMoc;
+                         const std::string &ngayMoc = "",
+                         const std::string &gioMoc = "") const {
+    std::string mocNgay, mocGio;
+    chuanHoaMocThoiGian(ngayMoc, gioMoc, mocNgay, mocGio);
     soCaChuaTra = 0;
     soCaDaTra = 0;
 
     for (const auto &ca : dsCaTruc) {
       if (ca.layMaNVThucTe() == maNV) {
-        // Nguyên tắc tài chính: Chỉ tính công lương cho ca đã hoặc đang làm (<= ngày mốc)
-        // Ca trong tương lai là ca dự kiến, chưa thể phát sinh lương
-        if (ca.layNgay() > moc) {
+        if (!caDaKetThucDenMoc(ca, mocNgay, mocGio)) {
           continue;
         }
         if (ca.layTrangThaiLuong() == 0) {
@@ -263,14 +401,18 @@ public:
     tienLuongDaTra = soCaDaTra * DON_GIA_CA_MAC_DINH;
   }
 
-  // Thanh toán lương cho nhân viên: chuyển các ca chưa trả đến ngày mốc thành đã trả
-  int thanhToanLuongNhanVien(const std::string &maNV, const std::string &ngayMoc = "") {
+  // Thanh toán lương cho nhân viên: chỉ chuyển các ca đã kết thúc đến ngày/giờ mốc thành đã trả
+  int thanhToanLuongNhanVien(const std::string &maNV,
+                             const std::string &ngayMoc = "",
+                             const std::string &gioMoc = "") {
     const auto truoc = dsCaTruc;
-    std::string moc = ngayMoc.empty() ? TienIchNgay::layNgayHienTaiISO() : ngayMoc;
+    std::string mocNgay, mocGio;
+    chuanHoaMocThoiGian(ngayMoc, gioMoc, mocNgay, mocGio);
     int dem = 0;
     for (auto &ca : dsCaTruc) {
-      // Chỉ quyết toán các ca đến ngày mốc (quá khứ và hiện tại)
-      if (ca.layMaNVThucTe() == maNV && ca.layNgay() <= moc && ca.layTrangThaiLuong() == 0) {
+      if (ca.layMaNVThucTe() == maNV &&
+          caDaKetThucDenMoc(ca, mocNgay, mocGio) &&
+          ca.layTrangThaiLuong() == 0) {
         ca.danhDauDaThanhToan();
         dem++;
       }
@@ -281,14 +423,16 @@ public:
     return dem;
   }
 
-  // Lấy lịch sử ca trực của một nhân viên (sắp xếp từ mới nhất đến cũ nhất, chỉ đến ngày mốc)
-  std::vector<CaTruc> layLichSuCaNhanVien(const std::string &maNV, bool chiChuaTra = false, const std::string &ngayMoc = "") const {
-    std::string moc = ngayMoc.empty() ? TienIchNgay::layNgayHienTaiISO() : ngayMoc;
+  // Lấy lịch sử ca trực của một nhân viên (sắp xếp từ mới nhất đến cũ nhất, chỉ ca đã kết thúc đến mốc)
+  std::vector<CaTruc> layLichSuCaNhanVien(const std::string &maNV, bool chiChuaTra = false,
+                                          const std::string &ngayMoc = "",
+                                          const std::string &gioMoc = "") const {
+    std::string mocNgay, mocGio;
+    chuanHoaMocThoiGian(ngayMoc, gioMoc, mocNgay, mocGio);
     std::vector<CaTruc> ketQua;
     for (auto it = dsCaTruc.rbegin(); it != dsCaTruc.rend(); ++it) {
       if (it->layMaNVThucTe() == maNV) {
-        // Lịch sử ca trực và đối soát lương chỉ xét đến ngày mốc
-        if (it->layNgay() > moc) {
+        if (!caDaKetThucDenMoc(*it, mocNgay, mocGio)) {
           continue;
         }
         if (!chiChuaTra || it->layTrangThaiLuong() == 0) {
@@ -311,10 +455,19 @@ public:
   }
 
   // Xếp ca mới với kiểm tra xung đột:
-  // Mã kết quả: 0: Thành công, 1: Nhân viên đã có ca trùng giờ, 2: Giờ không hợp lệ, 3: Khung giờ của rạp đã có ca trực
+  // Mã kết quả: 0: Thành công, 1: Nhân viên đã có ca trùng giờ, 2: Tham số/giờ không hợp lệ, 3: Khung giờ của rạp đã có ca trực
   int xepCaMoiChiTiet(const std::string &ngay, const std::string &tenCa,
                       const std::string &gioBD, const std::string &gioKT,
                       const std::string &maNV, std::string *maCaTaoMoi = nullptr) {
+    if (!duLieuHopLe) return -1;
+    const std::string tenClean = QuanLyFile::trim(tenCa);
+    const std::string nvClean = QuanLyFile::trim(maNV);
+    if (tenClean.empty() || QuanLyFile::coKyTuDieuKhien(tenClean) ||
+        tenClean.find('|') != std::string::npos ||
+        nvClean.empty() || nvClean == "TRONG" ||
+        QuanLyFile::coKyTuDieuKhien(nvClean) || nvClean.find('|') != std::string::npos) {
+      return 2;
+    }
     const auto truoc = dsCaTruc;
     if (!TienIchNgay::kiemTraDinhDangGio(gioBD) || !TienIchNgay::kiemTraDinhDangGio(gioKT)) {
       return 2;
@@ -325,12 +478,12 @@ public:
     if (kiemTraXungDotKhungGio(ngay, gioBD, gioKT)) {
       return 3; // Rạp đã có ca trực trong khung giờ này
     }
-    if (kiemTraXungDotCa(ngay, gioBD, gioKT, maNV)) {
+    if (kiemTraXungDotCa(ngay, gioBD, gioKT, nvClean)) {
       return 1; // Xung đột giờ của nhân viên
     }
 
     std::tm parsed{};
-    if (!TienIchNgay::phanTichISO(ngay, parsed) || maNV.empty() || maNV == "TRONG") return 2;
+    if (!TienIchNgay::phanTichISO(ngay, parsed)) return 2;
     std::string prefix = "CA" + ngay.substr(2, 2) + ngay.substr(5, 2) + ngay.substr(8, 2);
     int demCa = 1;
     for (const auto &c : dsCaTruc) {
@@ -354,7 +507,7 @@ public:
       }
     }
 
-    dsCaTruc.emplace_back(maCa, ngay, tenCa, gioBD, gioKT, maNV, maNV, 0.0, 0);
+    dsCaTruc.emplace_back(maCa, ngay, tenClean, gioBD, gioKT, nvClean, nvClean, 0.0, 0);
     if (!ghiDanhSach(duongDanFile)) { dsCaTruc = truoc; return -1; }
     if (maCaTaoMoi != nullptr) {
       *maCaTaoMoi = maCa;
@@ -362,44 +515,9 @@ public:
     return 0;
   }
 
-  // Xếp ca mới
-  bool xepCaMoi(const std::string &ngay, const std::string &tenCa,
-                const std::string &gioBD, const std::string &gioKT,
-                const std::string &maNV) {
-    return (xepCaMoiChiTiet(ngay, tenCa, gioBD, gioKT, maNV) == 0);
-  }
-
-  // Đồng bộ một ca trực cụ thể theo lịch chuẩn
-  bool dongBoCaTheoLichMau(const std::string &ngay, const std::string &tenCa,
-                           const std::string &gioBD, const std::string &gioKT,
-                           const std::string &maNV) {
-    const auto truoc = dsCaTruc;
-    std::string ngayHienTai = TienIchNgay::layNgayHienTaiISO();
-    for (auto &ca : dsCaTruc) {
-      if (ca.layNgay() == ngay && (ca.layTenCa() == tenCa || ca.layGioBatDau() == gioBD)) {
-        // Không đổi nhầm một ca tùy chỉnh chỉ vì trùng tên hoặc giờ bắt đầu.
-        if (ca.layTenCa() != tenCa || ca.layGioBatDau() != gioBD || ca.layGioKetThuc() != gioKT) return false;
-        if (ca.layNgay() <= ngayHienTai && ca.daThanhToan()) {
-          return false;
-        }
-        if (ca.coLamThay()) {
-          ca.ganNguoiPhanCong(maNV);
-        } else {
-          ca.capNhatNhanVienMoi(maNV);
-        }
-        if (!ghiDanhSach(duongDanFile)) { dsCaTruc = truoc; return false; }
-        return true;
-      }
-    }
-
-    if (maNV != "TRONG" && !maNV.empty()) {
-      return xepCaMoiChiTiet(ngay, tenCa, gioBD, gioKT, maNV) == 0;
-    }
-    return true;
-  }
-
-  // Đếm số ca khuyết thực tế (thiếu ca hoặc chưa phân công) từ ngayBatDau đến hết tuần hiện tại / tuần kế tiếp
-  int demSoCaKhuyetThucTe(const std::string &ngayBatDau) const {
+private:
+  int quetCaKhuyetThucTe(const std::string &ngayBatDau, std::string *ngayKhuyetDauTien) const {
+    if (ngayBatDau.empty()) return 0;
     std::string t2Nay = TienIchNgay::layNgayThuHaiCuaTuan(ngayBatDau);
     std::string cnNay = TienIchNgay::congNgay(t2Nay, 6);
     std::string t2Toi = TienIchNgay::congNgay(t2Nay, 7);
@@ -423,22 +541,33 @@ public:
       std::vector<CaTruc> dsNgay = layDanhSachCaTheoNgay(curr);
       for (int c = 0; c < 3; c++) {
         bool timThay = false;
+        bool biTrong = false;
         for (const auto &ca : dsNgay) {
           if (ca.layTenCa() == tenCa[c] || ca.layGioBatDau() == gioCa[c]) {
             timThay = true;
-            if (ca.layMaNVThucTe() == "TRONG" || ca.layMaNVThucTe().empty()) {
-              demKhuyet++;
-            }
+            biTrong = (ca.layMaNVThucTe() == "TRONG" || ca.layMaNVThucTe().empty());
             break;
           }
         }
-        if (!timThay) {
+        if (!timThay || biTrong) {
+          if (ngayKhuyetDauTien != nullptr) {
+            *ngayKhuyetDauTien = curr;
+            return 1;
+          }
           demKhuyet++;
         }
       }
-      curr = TienIchNgay::congNgay(curr, 1);
+      std::string next = TienIchNgay::congNgay(curr, 1);
+      if (next <= curr) break;
+      curr = next;
     }
     return demKhuyet;
+  }
+
+public:
+  // Đếm số ca khuyết thực tế (thiếu ca hoặc chưa phân công) từ ngayBatDau đến hết tuần hiện tại / tuần kế tiếp
+  int demSoCaKhuyetThucTe(const std::string &ngayBatDau) const {
+    return quetCaKhuyetThucTe(ngayBatDau, nullptr);
   }
 
   bool coCaKhuyetThucTe(const std::string &ngayBatDau) const {
@@ -447,44 +576,9 @@ public:
 
   // Tìm ngày sớm nhất bị khuyết ca để hỗ trợ tính năng nhảy nhanh [F]
   std::string timNgayKhuyetDauTien(const std::string &ngayBatDau) const {
-    std::string t2Nay = TienIchNgay::layNgayThuHaiCuaTuan(ngayBatDau);
-    std::string cnNay = TienIchNgay::congNgay(t2Nay, 6);
-    std::string t2Toi = TienIchNgay::congNgay(t2Nay, 7);
-    std::string cnToi = TienIchNgay::congNgay(t2Toi, 6);
-
-    bool tuanSauCoCa = false;
-    for (const auto &ca : dsCaTruc) {
-      if (ca.layNgay() >= t2Toi && ca.layNgay() <= cnToi) {
-        tuanSauCoCa = true;
-        break;
-      }
-    }
-    std::string ngayKetThucQuet = tuanSauCoCa ? cnToi : cnNay;
-
-    const char *gioCa[3] = {"08:00", "13:30", "18:30"};
-    const char *tenCa[3] = {"Ca Sáng", "Ca Chiều", "Ca Tối"};
-
-    std::string curr = ngayBatDau;
-    while (curr <= ngayKetThucQuet) {
-      std::vector<CaTruc> dsNgay = layDanhSachCaTheoNgay(curr);
-      for (int c = 0; c < 3; c++) {
-        bool timThay = false;
-        for (const auto &ca : dsNgay) {
-          if (ca.layTenCa() == tenCa[c] || ca.layGioBatDau() == gioCa[c]) {
-            timThay = true;
-            if (ca.layMaNVThucTe() == "TRONG" || ca.layMaNVThucTe().empty()) {
-              return curr;
-            }
-            break;
-          }
-        }
-        if (!timThay) {
-          return curr;
-        }
-      }
-      curr = TienIchNgay::congNgay(curr, 1);
-    }
-    return "";
+    std::string ngayDau;
+    quetCaKhuyetThucTe(ngayBatDau, &ngayDau);
+    return ngayDau;
   }
 };
 

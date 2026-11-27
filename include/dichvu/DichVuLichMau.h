@@ -3,7 +3,7 @@
 
 #include "../luutru/QuanLyFile.h"
 #include "../models/CaTrucMau.h"
-#include "DichVuCaTruc.h"
+#include <algorithm>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -21,45 +21,43 @@ public:
 
   void datDuongDanFile(const std::string &duongDan) { duongDanFile = duongDan; }
   std::string layDuongDanFile() const { return duongDanFile; }
+  bool duLieuCoHopLe() const { return duLieuHopLe; }
 
   const std::vector<CaTrucMau> &layDanhSach() const { return dsCaMau; }
 
   // Khởi tạo 21 ca mẫu mặc định cho 7 ngày trong tuần
-  void khoiTaoMauMacDinh(const std::vector<std::string> &dsMaNV = {}) {
+  void khoiTaoMauMacDinh() {
     dsCaMau.clear();
-    std::string nv1 = (!dsMaNV.empty()) ? dsMaNV[0] : "NV01";
-    std::string nv2 = (dsMaNV.size() > 1) ? dsMaNV[1] : nv1;
-
-    for (int thu = 2; thu <= 8; thu++) {
-      std::string nvSang, nvChieu, nvToi;
-      if (thu % 2 == 0) {
-        nvSang = nv1;
-        nvChieu = nv2;
-        nvToi = nv1;
-      } else {
-        nvSang = nv2;
-        nvChieu = nv1;
-        nvToi = nv2;
-      }
-      dsCaMau.emplace_back(thu, "Ca Sáng", "08:00", "13:30", nvSang);
-      dsCaMau.emplace_back(thu, "Ca Chiều", "13:30", "18:30", nvChieu);
-      dsCaMau.emplace_back(thu, "Ca Tối", "18:30", "23:30", nvToi);
+    for (int thu = 2; thu <= 8; ++thu) {
+      dsCaMau.emplace_back(thu, "Ca Sáng", "08:00", "13:30");
+      dsCaMau.emplace_back(thu, "Ca Chiều", "13:30", "18:30");
+      dsCaMau.emplace_back(thu, "Ca Tối", "18:30", "23:30");
     }
   }
 
-  bool docDanhSach(const std::string &duongDan, const std::vector<std::string> &dsMaNV = {}) {
+  bool docDanhSach(const std::string &duongDan,
+                   const std::vector<std::string> &dsMaNV = {},
+                   bool batBuocKiemTraNV = false) {
     duongDanFile = duongDan;
     const auto truoc = dsCaMau;
     dsCaMau.clear();
-    std::ifstream file(duongDan);
+    std::ifstream file(duongDanTuUtf8(duongDan));
     if (!file.is_open()) {
-      khoiTaoMauMacDinh(dsMaNV);
-      return ghiDanhSach(duongDan);
+      duLieuHopLe = true;
+      khoiTaoMauMacDinh();
+      if (!ghiDanhSach(duongDan)) {
+        dsCaMau = truoc;
+        duLieuHopLe = false;
+        return false;
+      }
+      return true;
     }
     duLieuHopLe = false;
 
     std::string dong;
+    int dongSo = 0;
     while (std::getline(file, dong)) {
+      ++dongSo;
       if (!dong.empty() && dong.back() == '\r') {
         dong.pop_back();
       }
@@ -71,28 +69,64 @@ public:
       while (std::getline(ss, token, '|')) {
         tokens.push_back(token);
       }
-      if (tokens.size() != 5) { dsCaMau = truoc; return false; }
+      if (dong.back() == '|') tokens.push_back("");
 
-      try {
-        size_t n = 0; int thu = std::stoi(tokens[0], &n);
-        if (n != tokens[0].size() || thu < 2 || thu > 8) throw 0;
-        std::string tenCa = tokens[1];
-        std::string gioBD = tokens[2];
-        std::string gioKT = tokens[3];
-        std::string maNV = tokens[4];
-        if (!TienIchNgay::kiemTraDinhDangGio(gioBD) || !TienIchNgay::kiemTraDinhDangGio(gioKT) || gioBD >= gioKT ||
-            tenCa.empty() || maNV.empty() || timCaMau(thu, tenCa)) throw 0;
-        if (!dsMaNV.empty() && maNV != "TRONG" && std::find(dsMaNV.begin(), dsMaNV.end(), maNV) == dsMaNV.end()) throw 0;
-        dsCaMau.emplace_back(thu, tenCa, gioBD, gioKT, maNV);
-      } catch (...) { dsCaMau = truoc; return false; }
+      auto baoLoi = [&](const std::string &lyDo) -> bool {
+        std::cerr << lyDo << " at line " << dongSo << "\n";
+        dsCaMau = truoc;
+        return false;
+      };
+
+      if (tokens.size() != 5) return baoLoi("Invalid template columns");
+      for (const auto &tok : tokens) {
+        if (QuanLyFile::coKyTuDieuKhien(tok)) return baoLoi("Invalid control char in template");
+      }
+
+      int thu = 0;
+      if (!TienIchNgay::phanTichSoNguyenKhongAm(tokens[0], thu) || thu < 2 || thu > 8) {
+        return baoLoi("Invalid template weekday");
+      }
+      const std::string tenCa = QuanLyFile::trim(tokens[1]);
+      const std::string gioBD = QuanLyFile::trim(tokens[2]);
+      const std::string gioKT = QuanLyFile::trim(tokens[3]);
+      const std::string maNV = QuanLyFile::trim(tokens[4]);
+
+      if (!TienIchNgay::kiemTraDinhDangGio(gioBD) ||
+          !TienIchNgay::kiemTraDinhDangGio(gioKT) || gioBD >= gioKT ||
+          tenCa.empty() || maNV.empty() || timCaMau(thu, tenCa) != nullptr) {
+        return baoLoi("Invalid template shift");
+      }
+
+      // Kiểm tra chồng khung giờ giữa các ca mẫu trong cùng một thứ
+      for (const auto &cu : dsCaMau) {
+        if (cu.layThu() == thu &&
+            TienIchNgay::kiemTraChongLanGio(gioBD, gioKT, cu.layGioBatDau(), cu.layGioKetThuc())) {
+          return baoLoi("Overlapping template shift");
+        }
+      }
+
+      if ((batBuocKiemTraNV || !dsMaNV.empty()) && maNV != "TRONG" &&
+          std::find(dsMaNV.begin(), dsMaNV.end(), maNV) == dsMaNV.end()) {
+        return baoLoi("Unknown employee in template");
+      }
+      dsCaMau.emplace_back(thu, tenCa, gioBD, gioKT, maNV);
     }
+
+    const bool streamBad = file.bad();
     file.close();
-    if (file.bad()) { dsCaMau = truoc; return false; }
+    if (streamBad || file.bad()) {
+      dsCaMau = truoc;
+      return false;
+    }
     duLieuHopLe = true;
 
     if (dsCaMau.empty()) {
-      khoiTaoMauMacDinh(dsMaNV);
-      return ghiDanhSach(duongDan);
+      khoiTaoMauMacDinh();
+      if (!ghiDanhSach(duongDan)) {
+        dsCaMau = truoc;
+        duLieuHopLe = false;
+        return false;
+      }
     }
     return true;
   }
@@ -103,10 +137,10 @@ public:
 
     for (const auto &c : dsCaMau) {
       file << c.layThu() << "|"
-           << QuanLyFile::khuKyTuPhanCach(c.layTenCa()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(c.layGioBatDau()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(c.layGioKetThuc()) << "|"
-           << QuanLyFile::khuKyTuPhanCach(c.layMaNV()) << "\n";
+           << QuanLyFile::lamSachTruongGhi(c.layTenCa()) << "|"
+           << QuanLyFile::lamSachTruongGhi(c.layGioBatDau()) << "|"
+           << QuanLyFile::lamSachTruongGhi(c.layGioKetThuc()) << "|"
+           << QuanLyFile::lamSachTruongGhi(c.layMaNV()) << "\n";
     }
     });
   }
@@ -120,60 +154,21 @@ public:
     return nullptr;
   }
 
-  std::vector<CaTrucMau> layCaMauTheoThu(int thu) const {
-    std::vector<CaTrucMau> kq;
-    for (const auto &c : dsCaMau) {
-      if (c.layThu() == thu) {
-        kq.push_back(c);
-      }
-    }
-    return kq;
-  }
-
   // Cập nhật phân công nhân viên cho một ca trong Lịch tuần chuẩn
   bool capNhatPhanCong(int thu, const std::string &tenCa, const std::string &maNVMoi) {
+    if (!duLieuHopLe) return false;
+    const std::string maClean = QuanLyFile::trim(maNVMoi);
+    if (maClean.empty() || QuanLyFile::coKyTuDieuKhien(maClean) ||
+        maClean.find('|') != std::string::npos) {
+      return false;
+    }
     CaTrucMau *c = timCaMau(thu, tenCa);
     if (c == nullptr) return false;
     const auto cu = *c;
-    c->ganNhanVien(maNVMoi);
+    c->ganNhanVien(maClean);
     if (ghiDanhSach(duongDanFile)) return true;
-    *c = cu; return false;
-  }
-
-  // Áp dụng Lịch tuần chuẩn vào một tuần thực tế (ngayT2DauTuan là Thứ Hai YYYY-MM-DD)
-  // Quy tắc Fill Gaps: Chỉ điền vào các ca chưa có, bỏ qua ca đã tồn tại để tránh xung đột
-  int apDungChoTuan(const std::string &ngayT2DauTuan, DichVuCaTruc &dvCa, int &soCaBoQua) {
-    int soCaTaoMoi = 0;
-    soCaBoQua = 0;
-
-    for (int thu = 2; thu <= 8; thu++) {
-      int offsetNgay = thu - 2;
-      std::string targetDate = TienIchNgay::congNgay(ngayT2DauTuan, offsetNgay);
-      std::vector<CaTrucMau> dsCaTrongThu = layCaMauTheoThu(thu);
-
-      for (const auto &cm : dsCaTrongThu) {
-        if (!cm.coNhanVien()) {
-          continue; // Slot trống trong mẫu -> bỏ qua
-        }
-
-        // Kiểm tra xem tại ngày đó rạp đã có ca trực trùng giờ chưa
-        if (dvCa.kiemTraXungDotKhungGio(targetDate, cm.layGioBatDau(), cm.layGioKetThuc())) {
-          soCaBoQua++;
-          continue;
-        }
-
-        std::string maCaMoi;
-        int kq = dvCa.xepCaMoiChiTiet(targetDate, cm.layTenCa(),
-                                      cm.layGioBatDau(), cm.layGioKetThuc(),
-                                      cm.layMaNV(), &maCaMoi);
-        if (kq == 0) {
-          soCaTaoMoi++;
-        } else {
-          soCaBoQua++;
-        }
-      }
-    }
-    return soCaTaoMoi;
+    *c = cu;
+    return false;
   }
 
   bool coThamChieuNhanVien(const std::string &ma) const {

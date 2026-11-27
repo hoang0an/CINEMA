@@ -1,6 +1,8 @@
 #ifndef TIENICHNGAY_H
 #define TIENICHNGAY_H
 
+#include <algorithm>
+#include <cmath>
 #include <ctime>
 #include <iomanip>
 #include <sstream>
@@ -8,22 +10,23 @@
 
 class TienIchNgay {
 public:
-  // Lấy ngày hiện tại dạng YYYY-MM-DD
-  static std::string layNgayHienTaiISO() {
+  static std::string dinhDangHienTai(const char *fmt, const char *macDinh) {
     std::time_t t = std::time(nullptr);
     std::tm *lt = std::localtime(&t);
+    if (lt == nullptr) return macDinh;
     char buf[32];
-    std::strftime(buf, sizeof(buf), "%Y-%m-%d", lt);
+    if (std::strftime(buf, sizeof(buf), fmt, lt) == 0) return macDinh;
     return std::string(buf);
+  }
+
+  // Lấy ngày hiện tại dạng YYYY-MM-DD
+  static std::string layNgayHienTaiISO() {
+    return dinhDangHienTai("%Y-%m-%d", "1970-01-01");
   }
 
   // Lấy giờ hiện tại dạng HH:MM
   static std::string layGioHienTai() {
-    std::time_t t = std::time(nullptr);
-    std::tm *lt = std::localtime(&t);
-    char buf[16];
-    std::strftime(buf, sizeof(buf), "%H:%M", lt);
-    return std::string(buf);
+    return dinhDangHienTai("%H:%M", "00:00");
   }
 
   // Phân tích ngày chuỗi YYYY-MM-DD thành std::tm
@@ -83,22 +86,37 @@ public:
       return iso;
     }
     t.tm_mday += soNgay;
-    std::mktime(&t);
+    if (std::mktime(&t) == static_cast<std::time_t>(-1)) return iso;
+    int nam = t.tm_year + 1900;
+    if (nam < 1900 || nam > 9999) return iso;
     char buf[32];
-    std::strftime(buf, sizeof(buf), "%Y-%m-%d", &t);
+    if (std::strftime(buf, sizeof(buf), "%Y-%m-%d", &t) == 0) return iso;
     return std::string(buf);
+  }
+
+  // Tính khoảng cách ngày an toàn (trả về false nếu một trong hai ngày không hợp lệ)
+  static bool tinhKhoangCachNgayAnToan(const std::string &iso1, const std::string &iso2, int &ketQua) {
+    std::tm t1, t2;
+    if (!phanTichISO(chuanHoaISO(iso1), t1) || !phanTichISO(chuanHoaISO(iso2), t2)) {
+      ketQua = 0;
+      return false;
+    }
+    std::time_t time1 = std::mktime(&t1);
+    std::time_t time2 = std::mktime(&t2);
+    if (time1 == static_cast<std::time_t>(-1) || time2 == static_cast<std::time_t>(-1)) {
+      ketQua = 0;
+      return false;
+    }
+    double diffSeconds = std::difftime(time2, time1);
+    ketQua = static_cast<int>(std::llround(diffSeconds / (60.0 * 60.0 * 24.0)));
+    return true;
   }
 
   // Tính khoảng cách ngày (ngay2 - ngay1 theo số ngày)
   static int khoangCachNgay(const std::string &iso1, const std::string &iso2) {
-    std::tm t1, t2;
-    if (!phanTichISO(chuanHoaISO(iso1), t1) || !phanTichISO(chuanHoaISO(iso2), t2)) {
-      return 0;
-    }
-    std::time_t time1 = std::mktime(&t1);
-    std::time_t time2 = std::mktime(&t2);
-    double diffSeconds = std::difftime(time2, time1);
-    return static_cast<int>(diffSeconds / (60 * 60 * 24));
+    int kq = 0;
+    tinhKhoangCachNgayAnToan(iso1, iso2, kq);
+    return kq;
   }
 
   // Lấy thứ trong tuần (0: CN, 1: T2, 2: T3, 3: T4, 4: T5, 5: T6, 6: T7)
@@ -177,10 +195,38 @@ public:
   }
 
   // Khớp tìm kiếm thông minh (Fuzzy match) cho mã suất chiếu:
-  // Cho phép nhập "SC261030-01", "261030-01", "1030-01", "30-01" hoặc chỉ "01"
+  static bool phanTichSoNguyenNoiBo(const std::string &raw, int &ketQua, bool choPhepAm) {
+    size_t start = raw.find_first_not_of(" \t\r\n");
+    if (start == std::string::npos) return false;
+    size_t end = raw.find_last_not_of(" \t\r\n");
+    std::string s = raw.substr(start, end - start + 1);
+    size_t i = (choPhepAm && s[0] == '-') ? 1 : 0;
+    if (i >= s.size()) return false;
+    for (; i < s.size(); ++i) {
+      if (s[i] < '0' || s[i] > '9') return false;
+    }
+    try {
+      size_t used = 0;
+      ketQua = std::stoi(s, &used);
+      return used == s.size();
+    } catch (...) {
+      return false;
+    }
+  }
+
+  // Phân tích số nguyên toàn phần (không nhận hậu tố thừa, '+' hay ký tự rác)
+  static bool phanTichSoNguyenToanPhan(const std::string &raw, int &ketQua) {
+    return phanTichSoNguyenNoiBo(raw, ketQua, true);
+  }
+
+  // Phân tích số nguyên không âm chỉ gồm chữ số ASCII '0'..'9'
+  static bool phanTichSoNguyenKhongAm(const std::string &raw, int &ketQua) {
+    return phanTichSoNguyenNoiBo(raw, ketQua, false);
+  }
+
+  // Cho phép nhập "SC261030-01", "261030-01", "1030-01", "30-01" hoặc chỉ "01"/"1"
   static bool khopMaSuatChieu(const std::string &maSCChuan, const std::string &inputRaw) {
     if (inputRaw.empty()) return false;
-    // Chuyển cả 2 về chữ in hoa
     std::string maChuan = maSCChuan;
     for (char &c : maChuan) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
 
@@ -189,45 +235,48 @@ public:
 
     if (maChuan == in) return true;
 
-    // Khớp nếu bắt đầu bằng SC
-    if (in.rfind("SC", 0) == 0 && maChuan == in) return true;
+    const size_t posDash = maChuan.rfind('-');
+    if (posDash == std::string::npos) return false;
+    const std::string maPrefix = maChuan.substr(0, posDash);
+    const std::string phanCa = maChuan.substr(posDash + 1);
 
-    // Khớp theo đuôi sau dấu '-' (ví dụ nhập "01" hoặc "1")
-    size_t posDash = maChuan.rfind('-');
-    if (posDash != std::string::npos) {
-      std::string phanCa = maChuan.substr(posDash + 1);
-      if (phanCa == in) return true;
-      try {
-        if (std::stoi(phanCa) == std::stoi(in)) return true;
-      } catch (...) {}
+    auto khopPhanCa = [&](const std::string &nhapCa) -> bool {
+      if (nhapCa.empty()) return false;
+      if (phanCa == nhapCa) return true;
+      int soCa = -1, soIn = -1;
+      return phanTichSoNguyenKhongAm(phanCa, soCa) &&
+             phanTichSoNguyenKhongAm(nhapCa, soIn) && soCa == soIn;
+    };
 
-      // Khớp theo "30-01" hoặc "1030-01"
-      if (maChuan.length() >= in.length()) {
-        if (maChuan.compare(maChuan.length() - in.length(), in.length(), in) == 0) {
-          return true;
-        }
-      }
+    const size_t inDash = in.rfind('-');
+    if (inDash == std::string::npos) {
+      // Đầu vào không chứa '-': chỉ so khớp phần số ca sau dấu '-', không so hậu tố tùy tiện
+      return khopPhanCa(in);
     }
-    return false;
+
+    const std::string inPrefix = in.substr(0, inDash);
+    const std::string inCa = in.substr(inDash + 1);
+    if (inPrefix.empty() || !khopPhanCa(inCa)) return false;
+
+    // Chỉ chấp nhận hậu tố đúng ranh giới ngày/tiền tố: DD (2), MMDD (4), YYMMDD (6) hoặc khớp đủ tiền tố
+    const bool doDaiHopLe = (inPrefix.size() == 2 || inPrefix.size() == 4 ||
+                             inPrefix.size() == 6 || inPrefix.size() == maPrefix.size());
+    if (!doDaiHopLe || maPrefix.size() < inPrefix.size()) return false;
+    return maPrefix.compare(maPrefix.size() - inPrefix.size(), inPrefix.size(), inPrefix) == 0;
   }
 
   // Tính giờ kết thúc từ giờ bắt đầu (HH:MM) và thời lượng chiếu (phút)
   static std::string tinhGioKetThuc(const std::string &gioBatDau, int thoiLuongPhut) {
-    if (gioBatDau.length() < 5 || thoiLuongPhut <= 0) {
+    int tongBatDau = chuyenGioThanhPhut(gioBatDau);
+    if (tongBatDau < 0 || thoiLuongPhut <= 0) {
       return gioBatDau;
     }
-    try {
-      int gio = std::stoi(gioBatDau.substr(0, 2));
-      int phut = std::stoi(gioBatDau.substr(3, 2));
-      int tongPhut = gio * 60 + phut + thoiLuongPhut;
-      int gioKT = (tongPhut / 60) % 24;
-      int phutKT = tongPhut % 60;
-      char buf[16];
-      std::snprintf(buf, sizeof(buf), "%02d:%02d", gioKT, phutKT);
-      return std::string(buf);
-    } catch (...) {
-      return gioBatDau;
-    }
+    int tongPhut = tongBatDau + thoiLuongPhut;
+    int gioKT = (tongPhut / 60) % 24;
+    int phutKT = tongPhut % 60;
+    char buf[16];
+    std::snprintf(buf, sizeof(buf), "%02d:%02d", gioKT, phutKT);
+    return std::string(buf);
   }
 
   // Kiểm tra định dạng giờ chuẩn HH:MM (00:00 đến 23:59)
@@ -250,7 +299,7 @@ public:
     return g * 60 + p;
   }
 
-  // Kiểm tra hai khoảng thời gian trong ngày có bị chồng lấn (chồng giờ) không
+  // Kiểm tra hai khoảng thời gian bắt đầu trong ngày có bị chồng lấn (hỗ trợ vắt qua 00:00)
   static bool kiemTraChongLanGio(const std::string &bd1, const std::string &kt1,
                                  const std::string &bd2, const std::string &kt2) {
     int s1 = chuyenGioThanhPhut(bd1);
@@ -259,6 +308,8 @@ public:
     int e2 = chuyenGioThanhPhut(kt2);
 
     if (s1 < 0 || e1 < 0 || s2 < 0 || e2 < 0) return false;
+    if (e1 < s1) e1 += 24 * 60;
+    if (e2 < s2) e2 += 24 * 60;
     if (s1 >= e1 || s2 >= e2) return false;
 
     return (std::max(s1, s2) < std::min(e1, e2));

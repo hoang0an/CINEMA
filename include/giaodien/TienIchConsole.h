@@ -2,20 +2,25 @@
 #define TIENICHCONSOLE_H
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
 #include <Windows.h>
 #include <conio.h>
+#include "../tienich/TienIchNgay.h"
 
 // Lop tien ich ve giao dien Console voi box-drawing Unicode
 // Xu ly chuan UTF-8, tu dong cat chuoi chong tran khung tuyet doi
 class TienIchConsole {
 public:
   static const int DO_RONG = 60;
+  static const size_t MAX_TAI_KHOAN = 30;
+  static const size_t MAX_MAT_KHAU = 64;
 
   // === HẰNG SỐ MÀU SẮC CONSOLE (WIN32 API) ===
   enum MauSac {
@@ -63,23 +68,53 @@ public:
   // Đọc một phím đơn tức thì (Zero-Enter), tự động lọc bỏ các mã phím mở rộng 2-byte (mũi tên, F1-F12...)
   static int docPhimDon() {
     int ch = _getch();
+    if (ch == EOF) return 27; // Đóng luồng stdin -> thoát an toàn thay vì lặp vô hạn
     if (ch == 0 || ch == 224) {
-      _getch(); // Bỏ qua byte thứ hai của phím mở rộng
+      int extra = _getch();
+      if (extra == EOF) return 27;
       return -1;
     }
     return ch;
   }
 
-  // Xoa toan bo man hinh console
-  static void xoaManHinh() { system("cls"); }
+  // Đọc phím điều hướng hỗ trợ mũi tên trái/phải cho màn hình phân trang (trả 'n'/'p'/27 hoặc phím ASCII)
+  static int docPhimDieuHuong() {
+    int ch = _getch();
+    if (ch == EOF) return 27;
+    if (ch == 0 || ch == 224) {
+      int extra = _getch();
+      if (extra == EOF) return 27;
+      if (extra == 77) return 'n'; // Mũi tên phải
+      if (extra == 75) return 'p'; // Mũi tên trái
+      return -1;
+    }
+    return ch;
+  }
+
+  // Xóa toàn bộ màn hình console bằng Win32 Console API (tránh gọi system("cls"))
+  static void xoaManHinh() {
+    HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
+    if (hConsole == INVALID_HANDLE_VALUE || hConsole == nullptr) return;
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    if (!GetConsoleScreenBufferInfo(hConsole, &csbi)) return;
+    DWORD cellCount = static_cast<DWORD>(csbi.dwSize.X) * static_cast<DWORD>(csbi.dwSize.Y);
+    if (cellCount == 0) return;
+    COORD homeCoords = {0, 0};
+    DWORD count = 0;
+    FillConsoleOutputCharacterW(hConsole, L' ', cellCount, homeCoords, &count);
+    FillConsoleOutputAttribute(hConsole, csbi.wAttributes, cellCount, homeCoords, &count);
+    SetConsoleCursorPosition(hConsole, homeCoords);
+  }
 
   // Định dạng số tiền có dấu chấm phân cách hàng nghìn (ví dụ: 1440000 -> "1.440.000")
   static std::string dinhDangTien(long long soTien) {
     if (soTien == 0) return "0";
-    bool am = (soTien < 0);
-    if (am) soTien = -soTien;
+    const bool am = (soTien < 0);
+    const unsigned long long mag = am
+        ? (0ULL - static_cast<unsigned long long>(soTien))
+        : static_cast<unsigned long long>(soTien);
 
-    std::string s = std::to_string(soTien);
+    std::string s = std::to_string(mag);
     int n = (int)s.length();
     std::string ketQua = "";
     int dem = 0;
@@ -95,45 +130,68 @@ public:
   }
 
   static std::string dinhDangTien(int soTien) {
-    return dinhDangTien((long long)soTien);
+    return dinhDangTien(static_cast<long long>(soTien));
   }
 
   static std::string dinhDangTien(double soTien) {
-    return dinhDangTien((long long)soTien);
+    if (!std::isfinite(soTien)) return "0";
+    const double minV = static_cast<double>(std::numeric_limits<long long>::min());
+    const double maxV = 9223372036854774784.0; // Giá trị double lớn nhất <= LLONG_MAX
+    if (soTien < minV) return dinhDangTien(std::numeric_limits<long long>::min());
+    if (soTien > maxV) return dinhDangTien(std::numeric_limits<long long>::max());
+    return dinhDangTien(std::llround(soTien));
   }
 
-  // Tinh so luong ky tu hien thi thuc te (visual columns) theo chuan UTF-8
+  static size_t doDaiByteKyTuUtf8(const unsigned char *p, size_t maxBytes) {
+    if (p == nullptr || maxBytes == 0) return 0;
+    const unsigned char c = p[0];
+    if ((c & 0x80u) == 0u) return 1;
+    size_t expected = 1;
+    if ((c & 0xE0u) == 0xC0u) expected = 2;
+    else if ((c & 0xF0u) == 0xE0u) expected = 3;
+    else if ((c & 0xF8u) == 0xF0u) expected = 4;
+    else return 1;
+    if (expected > maxBytes) return 1;
+    for (size_t k = 1; k < expected; ++k) {
+      if ((p[k] & 0xC0u) != 0x80u) return 1;
+    }
+    return expected;
+  }
+
+  // Tinh so luong ky tu hien thi thuc te (visual columns) theo chuan UTF-8 (an toan voi nullptr & UTF-8 cut)
   static int doDaiHienThi(const char *s) {
+    if (s == nullptr) return 0;
+    const size_t byteLen = std::strlen(s);
+    const unsigned char *p = reinterpret_cast<const unsigned char *>(s);
     int len = 0;
-    while (*s) {
-      unsigned char c = (unsigned char)*s;
-      if ((c & 0x80) == 0) s += 1;
-      else if ((c & 0xE0) == 0xC0) s += 2;
-      else if ((c & 0xF0) == 0xE0) s += 3;
-      else if ((c & 0xF8) == 0xF0) s += 4;
-      else s += 1;
+    size_t idx = 0;
+    while (idx < byteLen) {
+      idx += doDaiByteKyTuUtf8(p + idx, byteLen - idx);
       len++;
     }
     return len;
   }
 
   static int doDaiHienThi(const std::string &s) {
-    return doDaiHienThi(s.c_str());
+    const unsigned char *p = reinterpret_cast<const unsigned char *>(s.data());
+    int len = 0;
+    size_t idx = 0;
+    while (idx < s.size()) {
+      idx += doDaiByteKyTuUtf8(p + idx, s.size() - idx);
+      len++;
+    }
+    return len;
   }
 
-  // Cat chuoi an toan theo so ky tu hien thi (khong lam hong multi-byte UTF-8)
+  // Cat chuoi an toan theo so ky tu hien thi (khong lam hong multi-byte UTF-8, luon tien it nhat 1 byte khi maxVisual > 0)
   static std::string catChuoi(const std::string &s, int maxVisual) {
+    if (maxVisual <= 0 || s.empty()) return "";
+    const unsigned char *p = reinterpret_cast<const unsigned char *>(s.data());
     int vLen = 0;
     size_t byteIdx = 0;
-    while (byteIdx < s.length() && vLen < maxVisual) {
-      unsigned char c = (unsigned char)s[byteIdx];
-      size_t charBytes = 1;
-      if ((c & 0x80) == 0) charBytes = 1;
-      else if ((c & 0xE0) == 0xC0) charBytes = 2;
-      else if ((c & 0xF0) == 0xE0) charBytes = 3;
-      else if ((c & 0xF8) == 0xF0) charBytes = 4;
-
-      if (byteIdx + charBytes > s.length()) break;
+    while (byteIdx < s.size() && vLen < maxVisual) {
+      size_t charBytes = doDaiByteKyTuUtf8(p + byteIdx, s.size() - byteIdx);
+      if (charBytes == 0) break;
       byteIdx += charBytes;
       vLen++;
     }
@@ -142,10 +200,12 @@ public:
 
   // Cat chuoi an toan theo so ky tu hien thi va luon cat tai ranh gioi tu (khong chet dut ngang mot tu)
   static std::string catChuoiTheoTu(const std::string &s, int maxVisual) {
+    if (maxVisual <= 0) return "";
     if (doDaiHienThi(s) <= maxVisual) return s;
+    if (maxVisual <= 3) return catChuoi(s, maxVisual);
     std::string cut = catChuoi(s, maxVisual - 3);
     size_t lastSpace = cut.find_last_of(" ");
-    if (lastSpace != std::string::npos && lastSpace > (size_t)(maxVisual / 3)) {
+    if (lastSpace != std::string::npos && lastSpace > static_cast<size_t>(maxVisual / 3)) {
       return cut.substr(0, lastSpace) + "...";
     }
     return cut + "...";
@@ -175,6 +235,20 @@ public:
     std::string dongHienTai = "";
     int visualHienTai = 0;
 
+    auto tachTuQuaDai = [&](const std::string &tu) {
+      std::string wCon = tu;
+      while (doDaiHienThi(wCon) > maxVisual) {
+        std::string doanCat = catChuoi(wCon, maxVisual);
+        if (doanCat.empty()) {
+          doanCat = wCon.substr(0, 1);
+        }
+        ketQua.push_back(doanCat);
+        wCon = wCon.substr(doanCat.length());
+      }
+      dongHienTai = wCon;
+      visualHienTai = doDaiHienThi(wCon);
+    };
+
     for (const auto &w : tuList) {
       int wLen = doDaiHienThi(w);
       if (dongHienTai.empty()) {
@@ -182,14 +256,7 @@ public:
           dongHienTai = w;
           visualHienTai = wLen;
         } else {
-          std::string wCon = w;
-          while (doDaiHienThi(wCon) > maxVisual) {
-            std::string doanCat = catChuoi(wCon, maxVisual);
-            ketQua.push_back(doanCat);
-            wCon = wCon.substr(doanCat.length());
-          }
-          dongHienTai = wCon;
-          visualHienTai = doDaiHienThi(wCon);
+          tachTuQuaDai(w);
         }
       } else {
         if (visualHienTai + 1 + wLen <= maxVisual) {
@@ -201,14 +268,7 @@ public:
             dongHienTai = w;
             visualHienTai = wLen;
           } else {
-            std::string wCon = w;
-            while (doDaiHienThi(wCon) > maxVisual) {
-              std::string doanCat = catChuoi(wCon, maxVisual);
-              ketQua.push_back(doanCat);
-              wCon = wCon.substr(doanCat.length());
-            }
-            dongHienTai = wCon;
-            visualHienTai = doDaiHienThi(wCon);
+            tachTuQuaDai(w);
           }
         }
       }
@@ -226,55 +286,6 @@ public:
     if (first == std::string::npos) return "";
     size_t last = str.find_last_not_of(" \t\r\n");
     return str.substr(first, (last - first + 1));
-  }
-
-  // Phân tích mã ghế: "B3", "b3", "A1", "H6" -> hang, cot (0-indexed)
-  // Trả về:
-  //   1: Hợp lệ
-  //   0: Hủy bỏ (người dùng nhập 0, q, Q, huy, exit)
-  //  -1: Không hợp lệ
-  static int phanTichMaGhe(const std::string &inputRaw, int &hang, int &cot, int maxHang, int maxCot) {
-    std::string s = trim(inputRaw);
-    if (s.empty()) return -1;
-
-    for (char &c : s) {
-      c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-    }
-
-    if (s == "0" || s == "Q" || s == "HUY" || s == "EXIT" || s == "CANCEL") {
-      return 0; // Hủy bỏ
-    }
-
-    std::string clean = "";
-    for (char c : s) {
-      if (c != ' ') clean += c;
-    }
-
-    if (clean.length() >= 2 && clean[0] >= 'A' && clean[0] <= 'Z') {
-      int h = clean[0] - 'A';
-      std::string phanSo = clean.substr(1);
-      try {
-        int c = std::stoi(phanSo) - 1;
-        if (h >= 0 && h < maxHang && c >= 0 && c < maxCot) {
-          hang = h;
-          cot = c;
-          return 1; // Hợp lệ
-        }
-      } catch (...) {}
-    }
-
-    // Dự phòng cách nhập 2 số cũ: "hang cot" ví dụ "1 2" hoặc "1,2"
-    int hOld = -1, cOld = -1;
-    if (sscanf(clean.c_str(), "%d,%d", &hOld, &cOld) == 2 ||
-        sscanf(s.c_str(), "%d %d", &hOld, &cOld) == 2) {
-      if (hOld >= 0 && hOld < maxHang && cOld >= 0 && cOld < maxCot) {
-        hang = hOld;
-        cot = cOld;
-        return 1;
-      }
-    }
-
-    return -1;
   }
 
   // Số vé tối đa cho phép trong một lần đặt bán lẻ (Chuẩn CGV / Lotte Cinema: 8 vé)
@@ -334,13 +345,12 @@ public:
       }
       int h = t[0] - 'A';
       std::string phanSo = t.substr(1);
-      int c = -1;
-      try {
-        c = std::stoi(phanSo) - 1;
-      } catch (...) {
+      int soCotNhap = 0;
+      if (!TienIchNgay::phanTichSoNguyenKhongAm(phanSo, soCotNhap) || soCotNhap < 1) {
         thongBaoLoi = "Mã ghế [" + t + "] có số cột không hợp lệ!";
         return -1;
       }
+      int c = soCotNhap - 1;
 
       if (h < 0 || h >= maxHang || c < 0 || c >= maxCot) {
         char buf[128];
@@ -598,64 +608,47 @@ public:
   // Cho nhan phim bat ky de tiep tuc
   static void choPhimBatKy() {
     std::cout << "\n\t\t>> Nhấn phím bất kỳ để tiếp tục...";
-    _getch();
+    int ch = _getch();
+    if (ch == 0 || ch == 224) {
+      _getch();
+    }
     std::cout << "\n";
   }
 
-  // Hien thi thong bao thanh cong (vien va chu mau xanh la sang, tu dong xuong dong khong bao gio mat chu)
+private:
+  static void veKhungThongBao(const std::string &msg, int doRong, WORD mau, const char *tienTo) {
+    std::cout << "\n";
+    datMau(mau);
+    veKhungTren(doRong);
+
+    int maxInside = doRong - 4; // 2 spaces trai, 2 spaces phai
+    int maxTextLen = maxInside - 3;
+    if (maxTextLen < 10) maxTextLen = 10;
+
+    std::vector<std::string> dsDong = tachDongTuDong(msg, maxTextLen);
+    if (dsDong.empty()) {
+      veDong(tienTo, doRong);
+    } else {
+      for (size_t i = 0; i < dsDong.size(); i++) {
+        std::string dongFull = (i == 0 ? tienTo : "   ") + dsDong[i];
+        int vLen = doDaiHienThi(dongFull);
+        int padding = doRong - 2 - vLen;
+        if (padding < 0) padding = 0;
+        std::cout << "\t\t║  " << dongFull << std::string(padding, ' ') << "║\n";
+      }
+    }
+
+    veKhungDuoi(doRong);
+    resetMau();
+  }
+
+public:
   static void hienThiThanhCong(const std::string &msg, int doRong = DO_RONG) {
-    std::cout << "\n";
-    datMau(MAU_DANG_CHIEU);
-    veKhungTren(doRong);
-
-    int maxInside = doRong - 4; // 2 spaces trai, 2 spaces phai
-    int maxTextLen = maxInside - 3; // Tru 3 ky tu cho prefix ">> " hoac "   "
-    if (maxTextLen < 10) maxTextLen = 10;
-
-    std::vector<std::string> dsDong = tachDongTuDong(msg, maxTextLen);
-    if (dsDong.empty()) {
-      veDong(">> ", doRong);
-    } else {
-      for (size_t i = 0; i < dsDong.size(); i++) {
-        std::string prefix = (i == 0) ? ">> " : "   ";
-        std::string dongFull = prefix + dsDong[i];
-        int vLen = doDaiHienThi(dongFull);
-        int padding = doRong - 2 - vLen;
-        if (padding < 0) padding = 0;
-        std::cout << "\t\t║  " << dongFull << std::string(padding, ' ') << "║\n";
-      }
-    }
-
-    veKhungDuoi(doRong);
-    resetMau();
+    veKhungThongBao(msg, doRong, MAU_DANG_CHIEU, ">> ");
   }
 
-  // Hien thi thong bao loi (vien va chu mau do sang, tu dong xuong dong khong bao gio mat chu)
   static void hienThiLoi(const std::string &msg, int doRong = DO_RONG) {
-    std::cout << "\n";
-    datMau(MAU_DO);
-    veKhungTren(doRong);
-
-    int maxInside = doRong - 4; // 2 spaces trai, 2 spaces phai
-    int maxTextLen = maxInside - 3; // Tru 3 ky tu cho prefix "!! " hoac "   "
-    if (maxTextLen < 10) maxTextLen = 10;
-
-    std::vector<std::string> dsDong = tachDongTuDong(msg, maxTextLen);
-    if (dsDong.empty()) {
-      veDong("!! ", doRong);
-    } else {
-      for (size_t i = 0; i < dsDong.size(); i++) {
-        std::string prefix = (i == 0) ? "!! " : "   ";
-        std::string dongFull = prefix + dsDong[i];
-        int vLen = doDaiHienThi(dongFull);
-        int padding = doRong - 2 - vLen;
-        if (padding < 0) padding = 0;
-        std::cout << "\t\t║  " << dongFull << std::string(padding, ' ') << "║\n";
-      }
-    }
-
-    veKhungDuoi(doRong);
-    resetMau();
+    veKhungThongBao(msg, doRong, MAU_DO, "!! ");
   }
 
   // Hien thi thong bao loi tam thoi trong khoang thoi gian ms (mac dinh 1500ms = 1.5s)
@@ -716,15 +709,33 @@ public:
 
     HANDLE hConsole = GetStdHandle(STD_OUTPUT_HANDLE);
     CONSOLE_SCREEN_BUFFER_INFO csbi;
-    GetConsoleScreenBufferInfo(hConsole, &csbi);
+    if (hConsole == INVALID_HANDLE_VALUE || hConsole == nullptr ||
+        !GetConsoleScreenBufferInfo(hConsole, &csbi)) {
+      std::cout << "\t\tTài khoản: ";
+      if (!std::getline(std::cin, taiKhoan)) return false;
+      std::cout << "\t\tMật khẩu : ";
+      if (!std::getline(std::cin, matKhau)) return false;
+      taiKhoan = catKhoangTrang(taiKhoan);
+      matKhau = catKhoangTrang(matKhau);
+      return !taiKhoan.empty() && !matKhau.empty();
+    }
     COORD goc = csbi.dwCursorPosition;
 
     // An con tro console tam thoi de ve khung khong bi lech
-    CONSOLE_CURSOR_INFO cursorInfo;
-    GetConsoleCursorInfo(hConsole, &cursorInfo);
-    BOOL cursorGoc = cursorInfo.bVisible;
-    cursorInfo.bVisible = FALSE;
-    SetConsoleCursorInfo(hConsole, &cursorInfo);
+    CONSOLE_CURSOR_INFO cursorInfo{};
+    const bool coCursorInfo = (GetConsoleCursorInfo(hConsole, &cursorInfo) != 0);
+    BOOL cursorGoc = coCursorInfo ? cursorInfo.bVisible : TRUE;
+    if (coCursorInfo) {
+      cursorInfo.bVisible = FALSE;
+      SetConsoleCursorInfo(hConsole, &cursorInfo);
+    }
+    auto khoiPhucConTro = [&]() {
+      if (coCursorInfo) {
+        cursorInfo.bVisible = cursorGoc;
+        SetConsoleCursorInfo(hConsole, &cursorInfo);
+      }
+      std::cout << "\n";
+    };
 
     auto veForm = [&]() {
       SetConsoleCursorPosition(hConsole, goc);
@@ -737,12 +748,10 @@ public:
       std::string hienThiTk = taiKhoan + (buoc == 0 ? "_" : "");
       veDong("Tài khoản: " + hienThiTk);
 
-      // Dong mat khau
-      std::string passStr = "";
-      if (hienMatKhau) {
-        passStr = matKhau;
-      } else {
-        passStr = std::string(matKhau.length(), '*');
+      // Dong mat khau (hien thi phan cuoi neu mat khau dai hon khung)
+      std::string passStr = hienMatKhau ? matKhau : std::string(matKhau.length(), '*');
+      if (passStr.length() > 28) {
+        passStr = "..." + passStr.substr(passStr.length() - 25);
       }
       if (buoc == 1) {
         passStr += "_";
@@ -765,21 +774,28 @@ public:
 
     while (true) {
       int ch = _getch();
+      if (ch == EOF) {
+        khoiPhucConTro();
+        return false;
+      }
 
       // Xu ly cac phim mui ten hoac phim chuc nang dac biet
       if (ch == 0 || ch == 224) {
-        _getch();
+        if (_getch() == EOF) {
+          khoiPhucConTro();
+          return false;
+        }
         continue;
       }
 
       if (ch == 27) {
+        khoiPhucConTro();
         return false; // Phím Esc: Hủy đăng nhập an toàn
       }
 
       if (buoc == 0) {
         // --- DANG NHAP TAI KHOAN ---
         if (ch == '\r' || ch == '\n') {
-          // Khong cho phep nhan Enter khi chua nhap gi
           if (!taiKhoan.empty()) {
             buoc = 1;
             veForm();
@@ -789,21 +805,18 @@ public:
             taiKhoan.pop_back();
             veForm();
           }
-        } else if (ch >= 32 && ch <= 126) {
-          if (taiKhoan.length() < 30) {
-            taiKhoan += (char)ch;
+        } else if (ch >= 33 && ch <= 126 && ch != '|') {
+          if (taiKhoan.length() < MAX_TAI_KHOAN) {
+            taiKhoan += static_cast<char>(ch);
             veForm();
           }
         }
       } else if (buoc == 1) {
         // --- DANG NHAP MAT KHAU ---
         if (ch == '\t' || ch == 9 || ch == 15) {
-          // Phim [Tab] (ma 9) hoac [Ctrl + O] (ma 15): Bat/tat an hien mat khau
-          // Dung Tab giup tranh 100% loi bo go tieng Viet (Unikey/EVKey Telex go o+o thanh o bi gui Backspace xoa ky tu)
           hienMatKhau = !hienMatKhau;
           veForm();
         } else if (ch == '\r' || ch == '\n') {
-          // Khong cho phep nhan Enter khi mat khau rong
           if (!matKhau.empty()) {
             break; // Hoan thanh
           }
@@ -812,46 +825,55 @@ public:
             matKhau.pop_back();
             veForm();
           } else {
-            // Neu mat khau rong ma nhan Backspace -> quay lai sua tai khoan
             buoc = 0;
             veForm();
           }
-        } else if (ch >= 32 && ch <= 126) {
-          if (matKhau.length() < 30) {
-            matKhau += (char)ch;
+        } else if (ch >= 32 && ch <= 126 && ch != '|') {
+          if (matKhau.length() < MAX_MAT_KHAU) {
+            matKhau += static_cast<char>(ch);
             veForm();
           }
         }
       }
     }
 
-    // Khoi phuc con tro console
-    cursorInfo.bVisible = cursorGoc;
-    SetConsoleCursorInfo(hConsole, &cursorInfo);
-    std::cout << "\n";
+    khoiPhucConTro();
     return true;
   }
 
-  // Nhap mat khau an (hien thi * thay vi ky tu that)
-  static std::string nhapMatKhauAn() {
-    std::string mk;
-    char ch;
+  // Nhap mat khau an (hien thi * thay vi ky tu that), tra ve false neu nhan Esc hoac EOF
+  static bool nhapMatKhauAn(std::string &mk) {
+    mk.clear();
     while (true) {
-      ch = _getch();
+      int ch = _getch();
+      if (ch == EOF) {
+        std::cout << "\n";
+        return false;
+      }
+      if (ch == 0 || ch == 224) {
+        if (_getch() == EOF) {
+          std::cout << "\n";
+          return false;
+        }
+        continue;
+      }
+      if (ch == 27) {
+        std::cout << "\n";
+        return false;
+      }
       if (ch == '\r' || ch == '\n') {
         std::cout << "\n";
-        break;
+        return true;
       } else if (ch == '\b' || ch == 127) {
         if (!mk.empty()) {
           mk.pop_back();
           std::cout << "\b \b";
         }
-      } else if (ch >= 32) {
-        mk += ch;
+      } else if (ch >= 32 && ch <= 126 && ch != '|' && mk.length() < MAX_MAT_KHAU) {
+        mk += static_cast<char>(ch);
         std::cout << "*";
       }
     }
-    return mk;
   }
 
   // Cat tia khoang trang dau va cuoi chuoi
@@ -904,20 +926,30 @@ public:
     }
 
     COORD gocNhap = csbi.dwCursorPosition; // Vi tri ngay sau "\t\t>> "
-    COORD gocThongBao = { (SHORT)gocNhap.X, (SHORT)(gocNhap.Y - 1) }; // Dong "Trang thai:" ngay phia tren
+    COORD gocThongBao = {
+        gocNhap.X,
+        (gocNhap.Y > 0) ? static_cast<SHORT>(gocNhap.Y - 1) : static_cast<SHORT>(0)};
 
     std::wstring buffer = L"";
 
     auto capNhatManHinh = [&](int loaiThongBao) {
-      CONSOLE_CURSOR_INFO cinfo;
-      GetConsoleCursorInfo(hConsole, &cinfo);
-      BOOL curVis = cinfo.bVisible;
-      cinfo.bVisible = FALSE;
-      SetConsoleCursorInfo(hConsole, &cinfo);
+      CONSOLE_CURSOR_INFO cinfo{};
+      const bool coCinfo = (GetConsoleCursorInfo(hConsole, &cinfo) != 0);
+      BOOL curVis = coCinfo ? cinfo.bVisible : TRUE;
+      if (coCinfo) {
+        cinfo.bVisible = FALSE;
+        SetConsoleCursorInfo(hConsole, &cinfo);
+      }
+
+      CONSOLE_SCREEN_BUFFER_INFO csbiNow{};
+      int clearLen = 70;
+      if (GetConsoleScreenBufferInfo(hConsole, &csbiNow) && csbiNow.dwSize.X > gocThongBao.X + 1) {
+        clearLen = static_cast<int>(csbiNow.dwSize.X - gocThongBao.X - 1);
+      }
 
       // 1. Cap nhat dong Trang thai (o hang phia tren)
       SetConsoleCursorPosition(hConsole, gocThongBao);
-      std::cout << "                                                                                     ";
+      std::cout << std::string(static_cast<size_t>(clearLen), ' ');
       SetConsoleCursorPosition(hConsole, gocThongBao);
 
       if (loaiThongBao == 1 || (int)buffer.length() >= maxLen) {
@@ -951,36 +983,44 @@ public:
       std::string utf8Text = wstringSangUtf8(buffer);
       std::cout << utf8Text;
 
-      CONSOLE_SCREEN_BUFFER_INFO csbiText;
-      GetConsoleScreenBufferInfo(hConsole, &csbiText);
-      COORD viTriConTro = csbiText.dwCursorPosition;
+      CONSOLE_SCREEN_BUFFER_INFO csbiText{};
+      const bool coTextPos = (GetConsoleScreenBufferInfo(hConsole, &csbiText) != 0);
+      COORD viTriConTro = coTextPos ? csbiText.dwCursorPosition : gocNhap;
 
       // Xoa sach cac ky tu du thua neu vua nhan Backspace
       std::cout << "               ";
 
       // 3. Tra con tro nhap nhay ve ngay sau ky tu vua go
       SetConsoleCursorPosition(hConsole, viTriConTro);
-      cinfo.bVisible = curVis;
-      SetConsoleCursorInfo(hConsole, &cinfo);
+      if (coCinfo) {
+        cinfo.bVisible = curVis;
+        SetConsoleCursorInfo(hConsole, &cinfo);
+      }
     };
 
     while (true) {
       wint_t wch = _getwch();
+      if (wch == WEOF) {
+        std::cout << "\n\n";
+        return false;
+      }
 
       // Xu ly phan biet phim mo rong (F1-F12, mui ten...)
       if (wch == 0) {
-        _getwch(); // Phim mo rong co ma dau la 0
+        if (_getwch() == WEOF) {
+          std::cout << "\n\n";
+          return false;
+        }
         continue;
       }
       if (wch == 0xE0) {
-        // PHAN BIET THONG MINH GIUA PHIM MUI TEN VA CHU 'à' (Unicode 0x00E0 = 224):
-        // Neu la phim mui ten, he dieu hanh phat 2 ma lien tiep => _kbhit() lap tuc tra ve true!
-        // Neu la chu 'à' do Unikey gui den => _kbhit() tra ve false!
         if (_kbhit()) {
-          _getwch(); // Bo qua ma thu 2 cua phim mui ten
+          if (_getwch() == WEOF) {
+            std::cout << "\n\n";
+            return false;
+          }
           continue;
         }
-        // _kbhit() == false: Day chinh la chu 'à'! Tiep tuc de dua vao buffer binh thuong!
       }
 
       // Thoat bang phim Esc (ma 27)

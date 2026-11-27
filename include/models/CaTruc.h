@@ -2,6 +2,7 @@
 #define CATRUC_H
 
 #include <string>
+#include <optional>
 
 class CaTruc {
 private:
@@ -13,6 +14,7 @@ private:
   std::string maNVPhanCong;
   std::string maNVThucTe;
   double doanhThu;
+  std::optional<double> doanhThuCu;
   int trangThaiLuong; // 0: Chưa thanh toán, 1: Đã thanh toán
 
 public:
@@ -23,11 +25,11 @@ public:
   CaTruc(std::string ma, std::string ng, std::string ten,
          std::string gioBD, std::string gioKT,
          std::string nvPhanCong, std::string nvThucTe = "",
-         double dt = 0.0, int ttLuong = 0)
+         double dt = 0.0, int ttLuong = 0, std::optional<double> dtCu = std::nullopt)
       : maCa(ma), ngay(ng), tenCa(ten), gioBatDau(gioBD), gioKetThuc(gioKT),
         maNVPhanCong(nvPhanCong),
         maNVThucTe(nvThucTe.empty() ? nvPhanCong : nvThucTe),
-        doanhThu(dt), trangThaiLuong(ttLuong) {}
+        doanhThu(dt), doanhThuCu(dtCu), trangThaiLuong(ttLuong) {}
 
   std::string layMaCa() const { return maCa; }
   std::string layNgay() const { return ngay; }
@@ -37,6 +39,8 @@ public:
   std::string layMaNVPhanCong() const { return maNVPhanCong; }
   std::string layMaNVThucTe() const { return maNVThucTe; }
   double layDoanhThu() const { return doanhThu; }
+  std::optional<double> layDoanhThuCu() const { return doanhThuCu; }
+  void ganDoanhThuCu(double tien) { doanhThuCu = tien; }
   int layTrangThaiLuong() const { return trangThaiLuong; }
 
   bool daThanhToan() const { return trangThaiLuong == 1; }
@@ -45,15 +49,6 @@ public:
   }
 
   void ganNguoiLamThay(const std::string &maNVMoi) {
-    maNVThucTe = maNVMoi;
-  }
-
-  void ganNguoiPhanCong(const std::string &maNVMoi) {
-    maNVPhanCong = maNVMoi;
-  }
-
-  void capNhatNhanVienMoi(const std::string &maNVMoi) {
-    maNVPhanCong = maNVMoi;
     maNVThucTe = maNVMoi;
   }
 

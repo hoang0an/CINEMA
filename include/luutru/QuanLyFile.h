@@ -16,6 +16,7 @@
 #include <sstream>
 #include <set>
 #include <string>
+#include <vector>
 
 class QuanLyFile {
 public:
@@ -40,6 +41,10 @@ public:
       }
     }
     return clean;
+  }
+
+  static std::string lamSachTruongGhi(const std::string &s) {
+    return khuKyTuDieuKhien(khuKyTuPhanCach(s));
   }
 
   // Kiểm tra mã phim chuẩn định dạng hệ thống: đúng 6 ký số (YYXXXX, ví dụ: 260001)
@@ -100,6 +105,11 @@ public:
         kyTuHienTai = s.substr(i, 1);
       }
       i += byteLen;
+
+      // Ký tự điều khiển và dấu '|' phân tách file bị từ chối tuyệt đối
+      if (byteLen == 1 && (c < 0x20 || c == '|')) {
+        return false;
+      }
 
       // Xử lý khoảng trắng
       if (byteLen == 1 && std::isspace(c)) {
@@ -190,6 +200,70 @@ public:
     return kiemTraTenPhimHopLe(s);
   }
 
+  static bool chiGomChuSo(const std::string &s, size_t doDai) {
+    if (s.size() != doDai) return false;
+    for (unsigned char ch : s) {
+      if (ch < '0' || ch > '9') return false;
+    }
+    return true;
+  }
+
+  static bool kiemTraCCCDHopLe(const std::string &cccd) {
+    return chiGomChuSo(trim(cccd), 12);
+  }
+
+  static bool kiemTraSDTHopLe(const std::string &sdt) {
+    const std::string clean = trim(sdt);
+    return chiGomChuSo(clean, 10) && clean[0] == '0';
+  }
+
+  static bool kiemTraTaiKhoanHopLe(const std::string &tk) {
+    if (tk.empty() || tk.size() > TienIchConsole::MAX_TAI_KHOAN) return false;
+    for (unsigned char c : tk) {
+      if (c < 33 || c > 126 || c == '|') return false;
+    }
+    return true;
+  }
+
+  static bool kiemTraMatKhauHopLe(const std::string &mk) {
+    if (mk.empty() || mk.size() > TienIchConsole::MAX_MAT_KHAU) return false;
+    if (trim(mk).empty()) return false;
+    for (unsigned char c : mk) {
+      if (c < 32 || c > 126 || c == '|') return false;
+    }
+    return true;
+  }
+
+  // Phân tích số thực không âm chuẩn thập phân (từ chối '+', ký tự lạ, dạng khoa học, hex-float, NaN/Inf)
+  static bool phanTichSoThucKhongAm(const std::string &raw, double &ketQua,
+                                    double gioiHanToiDa = 1000000000000.0) {
+    const std::string s = trim(raw);
+    if (s.empty()) return false;
+    bool coDauCham = false;
+    bool coChuSo = false;
+    for (char ch : s) {
+      if (ch >= '0' && ch <= '9') {
+        coChuSo = true;
+      } else if (ch == '.' && !coDauCham) {
+        coDauCham = true;
+      } else {
+        return false;
+      }
+    }
+    if (!coChuSo) return false;
+    try {
+      size_t used = 0;
+      double val = std::stod(s, &used);
+      if (used != s.size() || !std::isfinite(val) || val < 0.0 || val > gioiHanToiDa) {
+        return false;
+      }
+      ketQua = val;
+      return true;
+    } catch (...) {
+      return false;
+    }
+  }
+
   // Trim khoảng trắng đầu cuối
   static std::string trim(const std::string &str) {
     size_t dau = str.find_first_not_of(" \t\r\n");
@@ -204,10 +278,10 @@ public:
 
     Nut<Phim> *hienTai = dsPhim.layDau();
     while (hienTai != nullptr) {
-      file << khuKyTuDieuKhien(khuKyTuPhanCach(hienTai->duLieu.layMaPhim())) << "|"
-           << khuKyTuDieuKhien(khuKyTuPhanCach(hienTai->duLieu.layTenPhim())) << "|"
-           << khuKyTuDieuKhien(khuKyTuPhanCach(hienTai->duLieu.layTheLoai())) << "|"
-           << khuKyTuDieuKhien(khuKyTuPhanCach(hienTai->duLieu.layDaoDien())) << "|"
+      file << lamSachTruongGhi(hienTai->duLieu.layMaPhim()) << "|"
+           << lamSachTruongGhi(hienTai->duLieu.layTenPhim()) << "|"
+           << lamSachTruongGhi(hienTai->duLieu.layTheLoai()) << "|"
+           << lamSachTruongGhi(hienTai->duLieu.layDaoDien()) << "|"
            << hienTai->duLieu.layThoiLuong() << "|"
            << hienTai->duLieu.layTrangThai() << "|"
            << hienTai->duLieu.layNgayKhoiChieu() << "|"
@@ -224,14 +298,19 @@ public:
   // 3. TẦNG BIÊN AN TOÀN: Tự động kẹp biên độ dài (45 / 30 / 25) và đồng bộ trạng thái thời gian thực
   static bool docDanhSachPhim(const std::string &duongDan,
                               DanhSachLienKet<Phim> &dsPhim) {
-    std::ifstream file(duongDan);
+    std::ifstream file(duongDanTuUtf8(duongDan));
     if (!file.is_open()) {
       return false;
     }
+    bool hopLe = true;
+    std::vector<Phim> tam;
+    std::set<std::string> maDaCo;
     std::string dong;
     std::string ngayHienTai = TienIchNgay::layNgayHienTaiISO();
+    int dongSo = 0;
 
     while (std::getline(file, dong)) {
+      ++dongSo;
       if (!dong.empty() && dong.back() == '\r') {
         dong.pop_back();
       }
@@ -239,21 +318,28 @@ public:
         continue;
       }
 
+      std::vector<std::string> cols;
       std::stringstream ss(dong);
-      std::string maPhim, tenPhim, theLoai, daoDien, chuoiThoiLuong;
-      std::string chuoiTrangThai, chuoiNgayKC, chuoiSoNgayChieu;
-
-      if (!std::getline(ss, maPhim, '|') ||
-          !std::getline(ss, tenPhim, '|') ||
-          !std::getline(ss, theLoai, '|') ||
-          !std::getline(ss, daoDien, '|') ||
-          !std::getline(ss, chuoiThoiLuong, '|')) {
-        continue; // Dòng bị thiếu cột nghiêm trọng -> bỏ qua an toàn
+      std::string tok;
+      while (std::getline(ss, tok, '|')) {
+        cols.push_back(tok);
       }
-      std::getline(ss, chuoiTrangThai, '|');
-      std::getline(ss, chuoiNgayKC, '|');
-      std::getline(ss, chuoiSoNgayChieu, '|');
-      std::string phienBan; std::getline(ss, phienBan);
+      if (dong.back() == '|') cols.push_back("");
+      auto baoLoiDong = [&]() {
+        std::cerr << "Phim khong hop le tai dong " << dongSo << ".\n";
+        hopLe = false;
+      };
+      if (cols.size() < 5 || cols.size() > 9) {
+        baoLoiDong();
+        continue;
+      }
+
+      std::string maPhim = cols[0], tenPhim = cols[1], theLoai = cols[2], daoDien = cols[3];
+      std::string chuoiThoiLuong = cols[4];
+      std::string chuoiTrangThai = (cols.size() > 5) ? cols[5] : "";
+      std::string chuoiNgayKC = (cols.size() > 6) ? cols[6] : "";
+      std::string chuoiSoNgayChieu = (cols.size() > 7) ? cols[7] : "";
+      std::string phienBan = (cols.size() > 8) ? trim(khuKyTuDieuKhien(cols[8])) : "";
 
       // TẦNG 1: Khử ký tự điều khiển và chuẩn hóa khoảng trắng thừa
       maPhim = trim(khuKyTuDieuKhien(maPhim));
@@ -270,37 +356,30 @@ public:
 
       // Kiểm tra định dạng mã phim (bắt buộc đúng 6 ký số YYXXXX)
       if (!kiemTraMaPhimHopLe(maPhim)) {
+        baoLoiDong();
         continue;
       }
 
       // TẦNG 2: Kiểm tra nội dung hợp lệ theo bộ 4 tiêu chí hình thái học điện ảnh
       if (!kiemTraTenPhimHopLe(tenPhim) || !kiemTraTheLoaiHopLe(theLoai) || !kiemTraDaoDienHopLe(daoDien)) {
+        baoLoiDong();
         continue;
       }
 
-      // Kiểm tra và ép kiểu thời lượng an toàn
+      // Kiểm tra và ép kiểu thời lượng an toàn (bắt buộc đúng nguyên chuỗi)
       int thoiLuong = 0;
-      try {
-        thoiLuong = std::stoi(chuoiThoiLuong);
-        if (thoiLuong <= 0 || thoiLuong > 600) {
-          continue; // Thời lượng vô lý (phim phải từ 1 đến 600 phút)
-        }
-      } catch (...) {
-        continue; // Dữ liệu chữ hoặc rác (abc, NaN...) -> bỏ qua an toàn, không crash
+      if (!TienIchNgay::phanTichSoNguyenToanPhan(chuoiThoiLuong, thoiLuong) || thoiLuong <= 0 || thoiLuong > 600) {
+        baoLoiDong();
+        continue;
       }
 
       // Kiểm tra trạng thái (0: Ngừng chiếu, 1: Đang chiếu, 2: Sắp chiếu)
       int trangThai = 1;
-      if (!chuoiTrangThai.empty()) {
-        try {
-          int parsedTt = std::stoi(chuoiTrangThai);
-          if (parsedTt == 0 || parsedTt == 1 || parsedTt == 2) {
-            trangThai = parsedTt;
-          } else {
-            trangThai = 1; // Mặc định về Đang chiếu nếu nhập số lạ
-          }
-        } catch (...) {
-          trangThai = 1;
+      if (!trim(chuoiTrangThai).empty()) {
+        if (!TienIchNgay::phanTichSoNguyenToanPhan(chuoiTrangThai, trangThai) ||
+            (trangThai != 0 && trangThai != 1 && trangThai != 2)) {
+          baoLoiDong();
+          continue;
         }
       }
 
@@ -310,18 +389,30 @@ public:
         ngayKC = "2026-10-24";
       } else {
         ngayKC = TienIchNgay::chuanHoaISO(ngayKC);
+        std::tm parsedKC{};
+        if (!TienIchNgay::phanTichISO(ngayKC, parsedKC)) {
+          baoLoiDong();
+          continue;
+        }
       }
 
       int soNgayChieu = 30;
-      if (!chuoiSoNgayChieu.empty()) {
-        try {
-          int sn = std::stoi(chuoiSoNgayChieu);
-          if (sn > 0) soNgayChieu = sn;
-        } catch (...) {}
+      if (!trim(chuoiSoNgayChieu).empty()) {
+        if (!TienIchNgay::phanTichSoNguyenToanPhan(chuoiSoNgayChieu, soNgayChieu) || soNgayChieu < 1 || soNgayChieu > 365) {
+          baoLoiDong();
+          continue;
+        }
       }
 
-      // Dữ liệu cũ lưu khoảng cách ngày; giữ nguyên ngày cuối khi chuyển sang số ngày.
-      if (phienBan != "days-v2") ++soNgayChieu;
+      if (!phienBan.empty() && phienBan != "days-v2") {
+        baoLoiDong();
+        continue;
+      }
+      // Dữ liệu cũ lưu khoảng cách ngày; giữ nguyên ngày cuối và không vượt trần 365 ngày.
+      if (phienBan != "days-v2") {
+        ++soNgayChieu;
+        if (soNgayChieu > 365) soNgayChieu = 365;
+      }
 
       // TẦNG 3: Kẹp biên an toàn (Bounds Clamping) chống tràn dữ liệu giao diện
       tenPhim = TienIchConsole::catChuoi(tenPhim, 45);
@@ -329,85 +420,125 @@ public:
       daoDien = TienIchConsole::catChuoi(daoDien, 25);
 
       // Chống trùng lặp mã phim trong file
-      bool daTonTai = false;
-      Nut<Phim> *duyet = dsPhim.layDau();
-      while (duyet != nullptr) {
-        if (duyet->duLieu.layMaPhim() == maPhim) {
-          daTonTai = true;
-          break;
-        }
-        duyet = duyet->tiepTheo;
-      }
-      if (daTonTai) {
-        continue; // Bỏ qua bản ghi trùng mã phim
+      if (!maDaCo.insert(maPhim).second) {
+        baoLoiDong();
+        continue;
       }
 
       Phim p(maPhim, tenPhim, theLoai, daoDien, thoiLuong, trangThai, ngayKC, soNgayChieu);
       p.dongBoTrangThaiThoiGianThuc(ngayHienTai);
+      tam.push_back(p);
+    }
+    const bool streamBad = file.bad();
+    file.close();
+    if (!hopLe || streamBad || file.bad()) {
+      return false;
+    }
+    dsPhim = DanhSachLienKet<Phim>();
+    for (const auto &p : tam) {
       dsPhim.themCuoi(p);
     }
-    file.close();
-    return !file.bad();
+    return true;
   }
 
-  // Đọc danh sách suất chiếu từ file dulieu/suatchieu.txt
+  // Đọc danh sách suất chiếu từ file dulieu/suatchieu.txt (nạp nguyên khối qua bộ đệm tạm)
   static bool docDanhSachSuatChieu(const std::string &duongDan,
                                    DanhSachLienKet<SuatChieu *> &dsSuatChieu) {
-    std::ifstream file(duongDan);
+    std::ifstream file(duongDanTuUtf8(duongDan));
     if (!file.is_open()) {
       return false;
     }
-    bool hopLe = true;
+    std::vector<SuatChieu *> tam;
+    auto donTam = [&]() {
+      for (SuatChieu *sc : tam) delete sc;
+      tam.clear();
+    };
     std::set<std::string> maDaCo;
+    std::set<std::string> kheDaCo;
     std::string dong;
+    int dongSo = 0;
+
     while (std::getline(file, dong)) {
+      ++dongSo;
       if (!dong.empty() && dong.back() == '\r') {
         dong.pop_back();
       }
       if (dong.empty()) continue;
 
+      std::vector<std::string> tokens;
       std::stringstream ss(dong);
-      std::string maSC, maPhim, tenPhim, ngayChieu, gioChieu, maPhong, tenPhong;
-      std::string chuoiSoHang, chuoiSoCot, chuoiGhe;
-
-      if (!std::getline(ss, maSC, '|') ||
-          !std::getline(ss, maPhim, '|') ||
-          !std::getline(ss, tenPhim, '|') ||
-          !std::getline(ss, ngayChieu, '|') ||
-          !std::getline(ss, gioChieu, '|') ||
-          !std::getline(ss, maPhong, '|') ||
-          !std::getline(ss, tenPhong, '|') ||
-          !std::getline(ss, chuoiSoHang, '|') ||
-          !std::getline(ss, chuoiSoCot, '|')) {
-        hopLe = false; continue;
+      std::string tok;
+      while (std::getline(ss, tok, '|')) {
+        tokens.push_back(tok);
       }
-      std::getline(ss, chuoiGhe);
+      if (dong.back() == '|') tokens.push_back("");
 
-      int soHang = 8, soCot = 6;
-      try {
-        size_t n=0;
-        soHang = std::stoi(chuoiSoHang,&n); if(n!=chuoiSoHang.size()) throw 0;
-        soCot = std::stoi(chuoiSoCot,&n); if(n!=chuoiSoCot.size()) throw 0;
-      } catch (...) { std::cerr << "Invalid room: " << maSC << "\n"; hopLe = false; continue; }
-      bool gioHopLe = gioChieu.size()==5 && gioChieu[2]==':' &&
-        gioChieu[0]>='0' && gioChieu[0]<='2' && gioChieu[1]>='0' && gioChieu[1]<='9' &&
-        gioChieu[3]>='0' && gioChieu[3]<='5' && gioChieu[4]>='0' && gioChieu[4]<='9' && gioChieu.substr(0,2)<="23";
+      auto baoLoi = [&](const std::string &nhan, const std::string &id = "") -> bool {
+        std::cerr << nhan << " at line " << dongSo;
+        if (!id.empty()) std::cerr << " (" << id << ")";
+        std::cerr << "\n";
+        donTam();
+        return false;
+      };
+
+      if (tokens.size() != 10) return baoLoi("Invalid show columns");
+      for (const auto &t : tokens) {
+        if (coKyTuDieuKhien(t)) return baoLoi("Invalid control char in show");
+      }
+
+      const std::string maSC = trim(tokens[0]);
+      const std::string maPhim = trim(tokens[1]);
+      const std::string tenPhim = trim(tokens[2]);
+      const std::string ngayChieu = trim(tokens[3]);
+      const std::string gioChieu = trim(tokens[4]);
+      const std::string maPhong = trim(tokens[5]);
+      const std::string tenPhong = trim(tokens[6]);
+      const std::string chuoiSoHang = tokens[7];
+      const std::string chuoiSoCot = tokens[8];
+      const std::string chuoiGhe = tokens[9];
+
+      int soHang = 0, soCot = 0;
+      if (!TienIchNgay::phanTichSoNguyenKhongAm(chuoiSoHang, soHang) ||
+          !TienIchNgay::phanTichSoNguyenKhongAm(chuoiSoCot, soCot) ||
+          soHang < 1 || soHang > 26 || soCot < 1 || soCot > 100) {
+        return baoLoi("Invalid room", maSC);
+      }
+
       std::tm parsed{};
-      if (!gioHopLe || soHang < 1 || soHang > 26 || soCot < 1 || soCot > 100 ||
-          !TienIchNgay::phanTichISO(ngayChieu, parsed) || maSC.empty() || !maDaCo.insert(maSC).second ||
-          chuoiGhe.size() != static_cast<size_t>(soHang * soCot) || chuoiGhe.find_first_not_of("01") != std::string::npos) {
-        std::cerr << "Invalid show: " << maSC << "\n"; hopLe = false; continue;
+      if (maSC.empty() || maPhim.empty() || tenPhim.empty() ||
+          maPhong.empty() || tenPhong.empty() ||
+          !TienIchNgay::kiemTraDinhDangGio(gioChieu) ||
+          !TienIchNgay::phanTichISO(ngayChieu, parsed) ||
+          !maDaCo.insert(maSC).second ||
+          !kheDaCo.insert(maPhong + "|" + ngayChieu + "|" + gioChieu).second ||
+          chuoiGhe.size() != static_cast<size_t>(soHang * soCot) ||
+          chuoiGhe.find_first_not_of("01") != std::string::npos) {
+        return baoLoi("Invalid show", maSC);
       }
 
       SuatChieu *sc = new SuatChieu(maSC, maPhim, tenPhim, ngayChieu, gioChieu,
                                     maPhong, tenPhong, soHang, soCot);
-      if (!chuoiGhe.empty() && sc->layPhongChieu() != nullptr) {
+      if (sc->layPhongChieu() != nullptr) {
         sc->layPhongChieu()->napChuoiTrangThaiGhe(chuoiGhe);
       }
+      tam.push_back(sc);
+    }
+
+    const bool streamBad = file.bad();
+    file.close();
+    if (streamBad || file.bad()) {
+      donTam();
+      return false;
+    }
+
+    while (dsSuatChieu.layDau() != nullptr) {
+      delete dsSuatChieu.layDau()->duLieu;
+      dsSuatChieu.xoaDau();
+    }
+    for (SuatChieu *sc : tam) {
       dsSuatChieu.themCuoi(sc);
     }
-    file.close();
-    return hopLe && !file.bad();
+    return true;
   }
 
   // Ghi danh sách suất chiếu và toàn bộ trạng thái ghế vào file dulieu/suatchieu.txt
@@ -420,11 +551,11 @@ public:
       if (sc != nullptr && sc->layPhongChieu() != nullptr) {
         file << sc->layMaSuatChieu() << "|"
              << sc->layMaPhim() << "|"
-             << khuKyTuDieuKhien(khuKyTuPhanCach(sc->layTenPhim())) << "|"
+             << lamSachTruongGhi(sc->layTenPhim()) << "|"
              << sc->layNgayChieu() << "|"
              << sc->layGioChieu() << "|"
              << sc->layPhongChieu()->layMaPhong() << "|"
-             << khuKyTuDieuKhien(khuKyTuPhanCach(sc->layPhongChieu()->layTenPhong())) << "|"
+             << lamSachTruongGhi(sc->layPhongChieu()->layTenPhong()) << "|"
              << sc->layPhongChieu()->laySoHang() << "|"
              << sc->layPhongChieu()->laySoCot() << "|"
              << sc->layPhongChieu()->xuatChuoiTrangThaiGhe() << "\n";
@@ -434,15 +565,41 @@ public:
     });
   }
 
+  static bool coKyTuDieuKhien(const std::string &s) {
+    for (unsigned char c : s) {
+      if (c < 32 || c == 127) return true;
+    }
+    return false;
+  }
+
+  static std::string vietThuongAscii(const std::string &s) {
+    std::string kq = s;
+    for (char &c : kq) {
+      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return kq;
+  }
+
   static bool docDanhSachNguoiDung(const std::string &duongDan,
                                    DanhSachLienKet<NguoiDung *> &dsNguoiDung) {
-    std::ifstream file(duongDan);
+    std::ifstream file(duongDanTuUtf8(duongDan));
     if (!file.is_open()) {
       return false;
     }
 
+    std::vector<NguoiDung *> tam;
+    auto donTam = [&]() {
+      for (NguoiDung *nd : tam) delete nd;
+      tam.clear();
+    };
+
+    std::set<std::string> maDaCo;
+    std::set<std::string> tkDaCo;
     std::string dong;
+    int dongSo = 0;
+
     while (std::getline(file, dong)) {
+      ++dongSo;
       if (!dong.empty() && dong.back() == '\r') {
         dong.pop_back();
       }
@@ -456,28 +613,62 @@ public:
       while (std::getline(ss, token, '|')) {
         tokens.push_back(token);
       }
-      if (tokens.size() < 5) continue;
+      if (dong.back() == '|') tokens.push_back("");
 
-      std::string ma = tokens[0];
-      std::string taiKhoan = tokens[1];
-      std::string matKhau = tokens[2];
-      std::string hoTen = tokens[3];
-      std::string vaiTro = tokens[4];
-      std::string cccd = (tokens.size() > 5 && !tokens[5].empty()) ? tokens[5] : "Chưa cập nhật";
-      std::string sdt = (tokens.size() > 6 && !tokens[6].empty()) ? tokens[6] : "Chưa cập nhật";
-      std::string diaChi = (tokens.size() > 7 && !tokens[7].empty()) ? tokens[7] : "Chưa cập nhật";
+      auto baoLoi = [&]() -> bool {
+        std::cerr << "Tai khoan khong hop le tai dong " << dongSo << ".\n";
+        donTam();
+        return false;
+      };
+
+      if (tokens.size() < 5 || tokens.size() > 8) return baoLoi();
+      for (const auto &t : tokens) {
+        if (coKyTuDieuKhien(t)) return baoLoi();
+      }
+
+      std::string ma = trim(tokens[0]);
+      std::string taiKhoan = trim(tokens[1]);
+      std::string matKhau = trim(tokens[2]);
+      std::string hoTen = trim(tokens[3]);
+      std::string vaiTro = trim(tokens[4]);
+
+      if (ma.empty() || taiKhoan.empty() || matKhau.empty() || hoTen.empty()) return baoLoi();
+      if (vaiTro != "ADMIN" && vaiTro != "NHANVIEN") return baoLoi();
+      if (!maDaCo.insert(vietThuongAscii(ma)).second ||
+          !tkDaCo.insert(vietThuongAscii(taiKhoan)).second) {
+        return baoLoi();
+      }
+
+      std::string cccd = (tokens.size() > 5 && !trim(tokens[5]).empty()) ? trim(tokens[5]) : "Chưa cập nhật";
+      std::string sdt = (tokens.size() > 6 && !trim(tokens[6]).empty()) ? trim(tokens[6]) : "Chưa cập nhật";
+      std::string diaChi = (tokens.size() > 7 && !trim(tokens[7]).empty()) ? trim(tokens[7]) : "Chưa cập nhật";
 
       if (vaiTro == "ADMIN") {
-        dsNguoiDung.themCuoi(new QuanTriVien(ma, taiKhoan, matKhau, hoTen,
-                                            (cccd == "Chưa cập nhật" ? "Hệ thống" : cccd),
-                                            (sdt == "Chưa cập nhật" ? "Hệ thống" : sdt),
-                                            (diaChi == "Chưa cập nhật" ? "Hệ thống" : diaChi)));
-      } else if (vaiTro == "NHANVIEN") {
-        dsNguoiDung.themCuoi(new NhanVien(ma, taiKhoan, matKhau, hoTen, cccd, sdt, diaChi));
+        tam.push_back(new QuanTriVien(ma, taiKhoan, matKhau, hoTen,
+                                      (cccd == "Chưa cập nhật" ? "Hệ thống" : cccd),
+                                      (sdt == "Chưa cập nhật" ? "Hệ thống" : sdt),
+                                      (diaChi == "Chưa cập nhật" ? "Hệ thống" : diaChi)));
+      } else {
+        tam.push_back(new NhanVien(ma, taiKhoan, matKhau, hoTen, cccd, sdt, diaChi));
       }
     }
+
+    const bool streamBad = file.bad();
     file.close();
-    return !file.bad();
+    if (streamBad || file.bad()) {
+      std::cerr << "Loi luong doc file nguoi dung.\n";
+      donTam();
+      return false;
+    }
+
+    while (dsNguoiDung.layDau() != nullptr) {
+      delete dsNguoiDung.layDau()->duLieu;
+      dsNguoiDung.xoaDau();
+    }
+    for (NguoiDung *nd : tam) {
+      dsNguoiDung.themCuoi(nd);
+    }
+    return true;
   }
 
   static bool ghiDanhSachNguoiDung(const std::string &duongDan,
@@ -488,14 +679,14 @@ public:
     while (hienTai != nullptr) {
       NguoiDung *nd = hienTai->duLieu;
       if (nd != nullptr) {
-        file << khuKyTuPhanCach(nd->layMa()) << "|"
-             << khuKyTuPhanCach(nd->layTaiKhoan()) << "|"
-             << khuKyTuPhanCach(nd->layMatKhau()) << "|"
-             << khuKyTuPhanCach(nd->layHoTen()) << "|"
+        file << lamSachTruongGhi(nd->layMa()) << "|"
+             << lamSachTruongGhi(nd->layTaiKhoan()) << "|"
+             << lamSachTruongGhi(nd->layMatKhau()) << "|"
+             << lamSachTruongGhi(nd->layHoTen()) << "|"
              << nd->layMaVaiTro() << "|"
-             << khuKyTuPhanCach(nd->layCCCD()) << "|"
-             << khuKyTuPhanCach(nd->laySoDienThoai()) << "|"
-             << khuKyTuPhanCach(nd->layDiaChi()) << "\n";
+             << lamSachTruongGhi(nd->layCCCD()) << "|"
+             << lamSachTruongGhi(nd->laySoDienThoai()) << "|"
+             << lamSachTruongGhi(nd->layDiaChi()) << "\n";
       }
       hienTai = hienTai->tiepTheo;
     }

@@ -33,9 +33,10 @@ public:
        std::string daoDien, int thoiLuong, int trangThai,
        std::string ngayKhoiChieu, int soNgayChieu = 30)
       : maPhim(maPhim), tenPhim(tenPhim), theLoai(theLoai), daoDien(daoDien),
-        thoiLuong(thoiLuong), trangThai(trangThai),
+        thoiLuong(thoiLuong),
+        trangThai((trangThai >= 0 && trangThai <= 2) ? trangThai : 1),
         ngayKhoiChieu(TienIchNgay::chuanHoaISO(ngayKhoiChieu)),
-        soNgayChieu(soNgayChieu > 0 ? soNgayChieu : 30) {}
+        soNgayChieu((soNgayChieu >= 1 && soNgayChieu <= 365) ? soNgayChieu : 30) {}
 
   std::string layMaPhim() const { return maPhim; }
   std::string layTenPhim() const { return tenPhim; }
@@ -63,14 +64,24 @@ public:
     }
   }
 
-  void setTrangThai(int tt) { trangThai = tt; }
-
-  void setNgayKhoiChieu(const std::string &ngay) {
-    ngayKhoiChieu = TienIchNgay::chuanHoaISO(ngay);
+  bool setTrangThai(int tt) {
+    if (tt < 0 || tt > 2) return false;
+    trangThai = tt;
+    return true;
   }
 
-  void setSoNgayChieu(int sn) {
-    if (sn > 0) soNgayChieu = sn;
+  bool setNgayKhoiChieu(const std::string &ngay) {
+    const std::string iso = TienIchNgay::chuanHoaISO(ngay);
+    std::tm t{};
+    if (!TienIchNgay::phanTichISO(iso, t)) return false;
+    ngayKhoiChieu = iso;
+    return true;
+  }
+
+  bool setSoNgayChieu(int sn) {
+    if (sn < 1 || sn > 365) return false;
+    soNgayChieu = sn;
+    return true;
   }
 
   bool setNgayKetThuc(const std::string &ngay) {
@@ -93,13 +104,19 @@ public:
   // Kiểm tra ngày có thỏa mãn suất chiếu sớm (Sneak Show) tại P05:
   // Đúng 1 hoặc 2 ngày trước khi phim công chiếu chính thức
   bool coTheChieuSom(const std::string &ngayKiemTraISO) const {
-    int kc = TienIchNgay::khoangCachNgay(ngayKiemTraISO, ngayKhoiChieu);
+    int kc = 0;
+    if (!TienIchNgay::tinhKhoangCachNgayAnToan(ngayKiemTraISO, ngayKhoiChieu, kc)) {
+      return false;
+    }
     return (kc >= 1 && kc <= 2);
   }
 
   // Tự động tính trạng thái theo ngày kiểm tra
   int tinhTrangThaiTheoNgay(const std::string &ngayKiemTraISO) const {
-    int kc = TienIchNgay::khoangCachNgay(ngayKhoiChieu, ngayKiemTraISO);
+    int kc = 0;
+    if (!TienIchNgay::tinhKhoangCachNgayAnToan(ngayKhoiChieu, ngayKiemTraISO, kc)) {
+      return 0; // Ngày không hợp lệ không được coi là đang chiếu
+    }
     if (kc < 0) {
       return 2; // Sắp chiếu
     }

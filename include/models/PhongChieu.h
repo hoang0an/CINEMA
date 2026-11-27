@@ -18,6 +18,9 @@ private:
   MaTran<Ghe> *soDoGhe;
 
   void khoiTaoGhe() {
+    if (soHang < 0) soHang = 0;
+    if (soHang > 26) soHang = 26;
+    if (soCot < 0) soCot = 0;
     soDoGhe = new MaTran<Ghe>(soHang, soCot);
     bool laPhongVIP = (maPhong == "P05");
 
@@ -48,6 +51,15 @@ private:
     }
   }
 
+  void saoChepGheTu(const PhongChieu &other) {
+    if (other.soDoGhe == nullptr || soDoGhe == nullptr) return;
+    for (int i = 0; i < soHang; i++) {
+      for (int j = 0; j < soCot; j++) {
+        soDoGhe->datGiaTri(i, j, other.soDoGhe->layGiaTri(i, j));
+      }
+    }
+  }
+
 public:
   PhongChieu(std::string maPhong, std::string tenPhong, int soHang, int soCot)
       : maPhong(maPhong), tenPhong(tenPhong), soHang(soHang), soCot(soCot),
@@ -60,31 +72,20 @@ public:
       : maPhong(other.maPhong), tenPhong(other.tenPhong),
         soHang(other.soHang), soCot(other.soCot), soDoGhe(nullptr) {
     khoiTaoGhe();
-    if (other.soDoGhe != nullptr) {
-      for (int i = 0; i < soHang; i++) {
-        for (int j = 0; j < soCot; j++) {
-          soDoGhe->datGiaTri(i, j, other.soDoGhe->layGiaTri(i, j));
-        }
-      }
-    }
+    saoChepGheTu(other);
   }
 
   // Rule of Three: Copy Assignment Operator
   PhongChieu &operator=(const PhongChieu &other) {
     if (this != &other) {
       delete soDoGhe;
+      soDoGhe = nullptr;
       maPhong = other.maPhong;
       tenPhong = other.tenPhong;
       soHang = other.soHang;
       soCot = other.soCot;
       khoiTaoGhe();
-      if (other.soDoGhe != nullptr) {
-        for (int i = 0; i < soHang; i++) {
-          for (int j = 0; j < soCot; j++) {
-            soDoGhe->datGiaTri(i, j, other.soDoGhe->layGiaTri(i, j));
-          }
-        }
-      }
+      saoChepGheTu(other);
     }
     return *this;
   }
@@ -156,14 +157,15 @@ public:
   void hienThiSoDo() const {
     std::cout << "\n";
     TienIchConsole::veKhungTren();
-    std::string tieuDe = "SƠ ĐỒ GHẾ - " + tenPhong;
-    if (laPhongVIP()) {
-      tieuDe += " (24 GHẾ VIP)";
-    } else {
-      tieuDe += " (48 GHẾ)";
-    }
+    std::string tieuDe = "SƠ ĐỒ GHẾ - " + tenPhong + " (" + std::to_string(soHang * soCot) +
+                         (laPhongVIP() ? " GHẾ VIP)" : " GHẾ)");
     TienIchConsole::veDongGiua(tieuDe);
     TienIchConsole::veKhungGiua();
+    if (soDoGhe == nullptr || soHang <= 0 || soCot <= 0) {
+      TienIchConsole::veDong("Sơ đồ ghế chưa khả dụng!");
+      TienIchConsole::veKhungDuoi();
+      return;
+    }
     TienIchConsole::veDongTrong();
 
     // Màn hình chiếu
@@ -206,16 +208,28 @@ public:
     TienIchConsole::veKhungGiua();
     TienIchConsole::veDong("[XX] = Ghế trống       [ X] = Đã đặt");
     if (laPhongVIP()) {
-      TienIchConsole::veDong("Hàng A-D: VIP Suite (Đồng giá: 180.000 VNĐ)");
+      char dongVip[96];
+      snprintf(dongVip, sizeof(dongVip), "Hàng A-%c: VIP Suite (Đồng giá: 180.000 VNĐ)",
+               static_cast<char>('A' + soHang - 1));
+      TienIchConsole::veDong(dongVip);
+    } else if (soHang > 3) {
+      char dongThuong[96];
+      snprintf(dongThuong, sizeof(dongThuong),
+               "Hàng A-C: Thường (45.000 VNĐ)   Hàng D-%c: VIP (90.000 VNĐ)",
+               static_cast<char>('A' + soHang - 1));
+      TienIchConsole::veDong(dongThuong);
     } else {
-      TienIchConsole::veDong("Hàng A-C: Thường (45.000 VNĐ)   Hàng D-H: VIP (90.000 VNĐ)");
+      char dongThuong[96];
+      snprintf(dongThuong, sizeof(dongThuong), "Hàng A-%c: Thường (45.000 VNĐ)",
+               static_cast<char>('A' + soHang - 1));
+      TienIchConsole::veDong(dongThuong);
     }
     TienIchConsole::veKhungDuoi();
   }
 
   bool kiemTraGheDaDat(int h, int c) const {
     if (h < 0 || h >= soHang || c < 0 || c >= soCot || soDoGhe == nullptr) {
-      return true;
+      return false;
     }
     return soDoGhe->layGiaTri(h, c).kiemTraDaDat();
   }
